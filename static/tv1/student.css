@@ -43,3 +43,6 @@
 #suggestions button {width:100%;text-align:left;background:transparent}
 #suggestions button:hover,#suggestions button:focus {background:var(--tv-well)}
 #connectionWarning {position:fixed;bottom:4rem;left:50%;transform:translateX(-50%);z-index:50;padding:6px 12px;border-radius:8px;background:var(--tv-warn);color:var(--tv-amber)}
+.auth-mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;margin:12px 0 14px;border-radius:999px;background:var(--tv-well);border:1px solid var(--tv-line)}
+.auth-mode-tab{text-align:center;padding:8px 12px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none;color:var(--tv-muted)}
+.auth-mode-tab.is-active{background:var(--tv-green);color:#fff}

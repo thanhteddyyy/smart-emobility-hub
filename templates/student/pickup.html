@@ -15,7 +15,7 @@
 <article class="card-x p-3 mb-3">
   <h2 class="h6 fw-bold mb-2" style="color: var(--color-text);">{{ vehicle.model }} • {{ vehicle.id }}</h2>
   <p class="small mb-1" style="color: var(--color-muted);"><span data-i18n="pickup.bookingLabel">Mã đặt xe:</span> <b>{{ booking.id }}</b></p>
-  <p class="small mb-1" style="color: var(--color-muted);"><span data-i18n="pickup.placeLabel">Điểm nhận:</span> <b>{{ hub.name }}</b></p>
+  <p class="small mb-1" style="color: var(--color-muted);"><span data-i18n="pickup.placeLabel">Điểm nhận:</span> <b data-i18n="hubName.{{ hub.id }}">{{ hub.name }}</b></p>
   <p class="small mb-0" style="color: var(--color-muted);" data-i18n="pickup.status">Đặt chỗ của bạn • Hợp lệ</p>
 </article>
 

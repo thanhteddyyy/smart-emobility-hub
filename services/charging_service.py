@@ -3,6 +3,7 @@ import math
 from datetime import datetime
 
 from data import mock_data as db
+from services import audit_service, notification_service
 from services.errors import INVALID_PARAMETERS, NO_PORT_AVAILABLE, RESOURCE_NOT_FOUND, ServiceError
 
 
@@ -54,10 +55,56 @@ def registerCharging(userId, hubId, portId, timeSlot, batteryLevel):
             "portId": portId,
             "timeSlot": timeSlot,
             "batteryLevel": int(batteryLevel),
+            "priority": "HIGH" if int(batteryLevel) < 25 else "MEDIUM" if int(batteryLevel) < 55 else "LOW",
             "status": "ACTIVE",
+            "createdAt": datetime.now().isoformat(timespec="seconds"),
         }
         db.CHARGING_REGISTRATIONS.append(registration)
 
+    enHub = notification_service.hubNameEn(hubId, hub["name"])
+    notification_service.notifyStudent(
+        userId,
+        f"Đăng ký sạc thành công ({portId})",
+        f"Đã đặt cổng sạc {portId} tại {hub['name']} cho khung giờ {timeSlot}.",
+        notifType="CHARGING",
+        details={
+            "Mã đăng ký": registration["id"],
+            "Trạm": f"{hub['name']} ({hubId})",
+            "Cổng sạc": portId,
+            "Khung giờ": str(timeSlot),
+            "Pin hiện tại": f"{int(batteryLevel)}%",
+        },
+        titleEn=f"Charging registered ({portId})",
+        summaryEn=f"Booked charging port {portId} at {enHub} for {timeSlot}.",
+        detailsEn={
+            "Registration ID": registration["id"],
+            "Hub": f"{enHub} ({hubId})",
+            "Charging Port": portId,
+            "Time Slot": str(timeSlot),
+            "Battery": f"{int(batteryLevel)}%",
+        },
+    )
+    notification_service.notifyOperators(
+        f"Đăng ký sạc mới {registration['id']}",
+        f"Sinh viên {userId} đăng ký cổng {portId} ({hub['name']}) khung {timeSlot}.",
+        notifType="USER_REQUEST",
+        details={
+            "Mã": registration["id"],
+            "Sinh viên": userId,
+            "Cổng": portId,
+            "Khung giờ": str(timeSlot),
+        },
+        titleEn=f"New charging booking {registration['id']}",
+        summaryEn=f"Student {userId} booked port {portId} ({enHub}) for {timeSlot}.",
+        detailsEn={
+            "ID": registration["id"],
+            "Student": userId,
+            "Port": portId,
+            "Time Slot": str(timeSlot),
+        },
+    )
+    audit_service.record(userId, "REGISTER_CHARGING", registration["id"], f"hub={hubId} port={portId} slot={timeSlot}")
+    db.saveState()
     return registration
 
 

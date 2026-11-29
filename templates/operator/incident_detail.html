@@ -25,11 +25,11 @@
   <div class="row g-3">
     <div class="col-md-3">
       <div class="detail-field-label" data-i18n="incidentDetail.affectedHub">Hub bị ảnh hưởng:</div>
-      <div class="detail-field-value">{{ incident.hubName }}</div>
+      <div class="detail-field-value" data-i18n="hubName.{{ incident.hubId }}">{{ incident.hubName }}</div>
     </div>
     <div class="col-md-3">
       <div class="detail-field-label" data-i18n="alerts.location">Vị trí</div>
-      <div class="detail-field-value">{{ incident.location }}</div>
+      <div class="detail-field-value"><span data-i18n="hubName.{{ incident.hubId }}">{{ incident.hubName }}</span> ({{ incident.resourceId }})</div>
     </div>
     <div class="col-md-3">
       <div class="detail-field-label" data-i18n="incidentDetail.resourceType">Loại tài nguyên:</div>
@@ -63,6 +63,14 @@
   <section class="panel-card d-flex flex-column gap-3">
     <h3 class="panel-title" data-i18n="incidentDetail.analyzedDetails">Phân tích sự cố</h3>
     <div>
+      <label class="form-label small fw-semibold" for="prioritySelect" data-i18n="incidentDetail.priorityLevel">Mức độ ưu tiên:</label>
+      <select class="form-select w-auto" id="prioritySelect" name="priority">
+        {% for p in ['HIGH', 'MEDIUM', 'LOW'] %}
+          <option value="{{ p }}" {{ 'selected' if incident.priority == p }} data-i18n="priority.{{ p | lower }}">{{ p | title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
       <label class="form-label small" for="reason" data-i18n="incidentDetail.reasoning">Nguyên nhân</label>
       <textarea class="form-control" id="reason" name="reason" rows="2"
                 placeholder="Nhập nguyên nhân sự cố..." data-i18n-placeholder="incidentDetail.commentPlaceholder">{{ incident.reason }}</textarea>
@@ -82,6 +90,19 @@
 
   <section class="panel-card d-flex flex-column gap-3">
     <h3 class="panel-title" data-i18n="incidentDetail.progress">Tiến độ:</h3>
+    <div class="d-flex flex-wrap gap-4">
+      <label class="form-check-label d-flex align-items-center gap-2">
+        <input class="form-check-input" type="radio" name="incidentStatus" value="IN_PROGRESS"
+               {{ 'checked' if incident.status != 'RESOLVED' }}>
+        <span data-i18n="enum.status.IN_PROGRESS">Đang xử lý</span>
+      </label>
+      <label class="form-check-label d-flex align-items-center gap-2">
+        <input class="form-check-input" type="radio" name="incidentStatus" value="RESOLVED"
+               {{ 'checked' if incident.status == 'RESOLVED' }}>
+        <span data-i18n="enum.status.RESOLVED">Đã xử lý</span>
+      </label>
+    </div>
+
     <div>
       <div class="small mb-2" data-i18n="incidentDetail.setResourceStatus">Cập nhật trạng thái tài nguyên:</div>
       <div class="d-flex flex-wrap gap-4">
@@ -96,21 +117,16 @@
           <span data-i18n="status.available">Sẵn sàng</span>
         </label>
         <label class="form-check-label d-flex align-items-center gap-2">
-          <input class="form-check-input" type="radio" name="resourceStatus" value="UNAVAILABLE">
-          <span data-i18n="status.unavailable">Không khả dụng</span>
+          <input class="form-check-input" type="radio" name="resourceStatus" value="LOCKED"
+                 {{ 'checked' if incident.resourceStatus == 'LOCKED' }}>
+          <span data-i18n="enum.status.LOCKED">Khóa</span>
         </label>
       </div>
-    </div>
-    <div>
-      <label class="form-label small" for="updateDetails" data-i18n="incidentDetail.updateDetails">Chi tiết cập nhật (Tùy chọn):</label>
-      <textarea class="form-control" id="updateDetails" name="updateDetails" rows="2"
-                placeholder="Ghi chú thêm..." data-i18n-placeholder="incidentDetail.commentPlaceholder">{{ incident.updateDetails }}</textarea>
     </div>
   </section>
 
   <div class="d-flex flex-wrap gap-3">
-    <button type="submit" name="action" value="pause" class="btn-pause-ops" data-i18n="incidentDetail.pauseBtn">Tạm ngưng vận hành tài nguyên</button>
-    <button type="submit" name="action" value="update" formnovalidate class="btn-update-progress" data-i18n="incidentDetail.updateBtn">Cập nhật tiến độ</button>
+    <button type="submit" name="action" value="update" formnovalidate class="btn-primary-x" data-i18n="incidentDetail.updateBtn">Cập nhật tiến độ</button>
   </div>
 </form>
 {% endif %}

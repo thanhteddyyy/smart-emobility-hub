@@ -39,6 +39,9 @@
       <a href="{{ url_for('student.page', page='charging') }}" class="{{ 'active' if request.path.startswith('/student/charging') }}">
         <i class="bi bi-lightning-charge"></i><span data-i18n="nav.charging">Sạc</span>
       </a>
+      <a href="{{ url_for('student.notifications') }}" class="{{ 'active' if request.path.startswith('/student/notifications') }}">
+        <i class="bi bi-envelope"></i><span data-i18n="nav.notifications">Thông báo</span>
+      </a>
     </nav>
     {% endif %}
 
@@ -49,11 +52,12 @@
       </div>
       {% include "_switches.html" %}
       {% if currentUser %}
+      {% include "_notifications_bell.html" %}
       <span class="web-user-pill"><i class="bi bi-person-circle"></i>{{ currentUser.name }}</span>
       <a class="web-auth-btn outline" href="{{ url_for('auth.logout') }}">
         <i class="bi bi-box-arrow-right"></i><span data-i18n="action.logout">Đăng xuất</span>
       </a>
-      {% elif request.endpoint != 'auth.login' %}
+      {% elif request.endpoint not in ('auth.login', 'auth.register') %}
       <a class="web-auth-btn" href="{{ url_for('auth.login') }}">
         <i class="bi bi-person"></i><span data-i18n="action.login">Đăng nhập</span>
       </a>
@@ -63,7 +67,10 @@
 
   {% block header %}<header class="phone-top">
     <a class="phone-brand" href="{{ url_for('student.search') }}">{{ BRAND_NAME }}</a>
-    {% include "_switches.html" %}
+    <div class="d-flex align-items-center gap-2">
+      {% if currentUser %}{% include "_notifications_bell.html" %}{% endif %}
+      {% include "_switches.html" %}
+    </div>
   </header>{% endblock %}
 
   <aside id="connectionWarning" role="status" data-i18n="tv.connection" hidden>Mất kết nối cập nhật dữ liệu.</aside>
@@ -77,6 +84,7 @@
     <a href="{{ url_for('student.page', page='ride') }}"><i class="bi bi-bicycle"></i><span data-i18n="nav.ride">Chuyến đi</span></a>
     <a href="{{ url_for('student.page', page='charging') }}"><i class="bi bi-lightning-charge"></i><span data-i18n="nav.charging">Sạc</span></a>
     {% if currentUser %}
+    <a href="{{ url_for('student.notifications') }}" class="{{ 'active' if request.path.startswith('/student/notifications') }}"><i class="bi bi-bell"></i><span data-i18n="nav.notifications">Thông báo</span></a>
     <a href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-right"></i><span data-i18n="action.logout">Đăng xuất</span></a>
     {% else %}
     <a href="{{ url_for('auth.login') }}"><i class="bi bi-person"></i><span data-i18n="action.login">Đăng nhập</span></a>

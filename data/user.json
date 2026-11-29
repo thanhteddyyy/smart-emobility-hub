@@ -1,0 +1,26 @@
+[
+  {
+    "id": "2413148",
+    "username": "student",
+    "name": "Sinh viên Demo",
+    "email": "student@hcmut.edu.vn",
+    "password": "123456",
+    "role": "STUDENT"
+  },
+  {
+    "id": "OP001",
+    "username": "operator",
+    "name": "Thành",
+    "email": "operator@ehub.vn",
+    "password": "123456",
+    "role": "OPERATOR"
+  },
+  {
+    "id": "G001",
+    "username": "guest",
+    "name": "Khách",
+    "email": "guest@gmail.com",
+    "password": "123456",
+    "role": "GUEST"
+  }
+]

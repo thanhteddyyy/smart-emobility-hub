@@ -70,7 +70,7 @@
             {% endif %}
           </div>
           <div class="small">
-            <strong>{{ alert.hubName }}</strong> (<span data-i18n="alertType.{{ alert.utilizationType }}">{{ alert.utilizationType }}</span>) —
+            <strong data-i18n="hubName.{{ alert.hubId }}">{{ alert.hubName }}</strong> (<span data-i18n="alertType.{{ alert.utilizationType }}">{{ alert.utilizationType }}</span>) —
             {% if alert.dangerLevel == 'HIGH' %}
               <span data-i18n="alerts.overloadingMsg">đang quá tải</span>
             {% elif alert.dangerLevel == 'MEDIUM' %}
@@ -92,7 +92,7 @@
             {% for inc in openIncidents[:3] %}
               <a class="alert-feed-item text-decoration-none" href="{{ url_for('operator.incidentDetail', incidentId=inc.id) }}">
                 <div class="d-flex align-items-center justify-content-between gap-2">
-                  <span class="fw-semibold small text-body">{{ inc.hubName }} · {{ inc.resourceId }}</span>
+                  <span class="fw-semibold small text-body"><span data-i18n="hubName.{{ inc.hubId }}">{{ inc.hubName }}</span> · {{ inc.resourceId }}</span>
                   <span class="chip-x {{ 'chip-soft-danger' if inc.priority == 'HIGH' else 'chip-soft-warning' if inc.priority == 'MEDIUM' else 'chip-soft-success' }}"
                         {% if inc.reason %}data-i18n="incidentReason.{{ inc.reason }}"{% else %}data-i18n="enum.resourceType.{{ inc.resourceType }}"{% endif %}>
                     {{ inc.reason or inc.resourceType }}
@@ -108,6 +108,27 @@
     <div class="d-flex flex-wrap gap-2">
       <a class="btn btn-danger btn-sm px-3" href="{{ url_for('operator.alerts') }}" data-i18n="action.viewAll">Xem tất cả</a>
       <a class="btn-outline-x btn-sm" href="{{ url_for('operator.incidents') }}" data-i18n="dash.incidents">Xử lý sự cố</a>
+    </div>
+
+    <div class="pt-3 mt-1 border-top">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small fw-semibold text-muted-2" data-i18n="overview.userRequests">Yêu cầu từ Sinh viên</span>
+        <a class="small fw-semibold text-decoration-none" href="{{ url_for('operator.requests') }}" data-i18n="action.seeMore">Xem thêm →</a>
+      </div>
+      <div class="d-flex flex-column gap-2">
+        {% for req in recentRequests[:3] %}
+          <a class="alert-feed-item text-decoration-none" href="{{ url_for('operator.requests') }}">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <span class="fw-semibold small text-body"><span{% if req.userId == '2413148' %} data-i18n="userName.2413148"{% endif %}>{{ req.userName }}</span> · <span data-i18n="hubName.{{ req.hubId or 'ALL' }}">{{ req.hubName }}</span></span>
+              <span class="chip-x {{ 'chip-soft-success' if req.status in ('RESOLVED', 'COMPLETED', 'APPROVED') else 'chip-soft-warning' }}"
+                    data-i18n="enum.status.{{ req.status }}">{{ req.status }}</span>
+            </div>
+            <div class="small text-muted-2 text-truncate" data-lang-vi="{{ req.summary }}" data-lang-en="{{ req.summaryEn or req.summary }}">{{ req.summary }}</div>
+          </a>
+        {% else %}
+          <div class="small text-muted-2" data-i18n="requests.empty">Chưa có yêu cầu nào từ Sinh viên.</div>
+        {% endfor %}
+      </div>
     </div>
   </section>
 
@@ -150,13 +171,18 @@
         {% for hub in overview.hubs %}
           <tr class="hub-row" data-hub-name="{{ hub.name | lower }} {{ hub.hubId | lower }}">
             <td>
-              <div class="fw-semibold">{{ hub.name }}</div>
+              <div class="fw-semibold" data-i18n="hubName.{{ hub.hubId }}">{{ hub.name }}</div>
               <div class="small text-muted-2">
-                {{ hub.availableVehicles }}/{{ hub.totalVehicles }} <span data-i18n="unit.evShort">Xe</span> ·
-                {{ hub.emptySpots }}/{{ hub.totalSpots }} <span data-i18n="unit.spotShort">Bãi</span> ·
-                {{ hub.availablePorts }}/{{ hub.totalPorts }} <span data-i18n="unit.portShort">Sạc</span>
+                <span data-rt="hubs.{{ hub.hubId }}.availableVehicles">{{ hub.availableVehicles }}</span>/<span data-rt="hubs.{{ hub.hubId }}.totalVehicles">{{ hub.totalVehicles }}</span> <span data-i18n="unit.evShort">Xe</span> ·
+                <span data-rt="hubs.{{ hub.hubId }}.emptySpots">{{ hub.emptySpots }}</span>/<span data-rt="hubs.{{ hub.hubId }}.totalSpots">{{ hub.totalSpots }}</span> <span data-i18n="unit.spotShort">Bãi</span> ·
+                <span data-rt="hubs.{{ hub.hubId }}.availablePorts">{{ hub.availablePorts }}</span>/<span data-rt="hubs.{{ hub.hubId }}.totalPorts">{{ hub.totalPorts }}</span> <span data-i18n="unit.portShort">Sạc</span>
               </div>
-              <a class="link-view-resources" href="{{ url_for('operator.resources', hubId=hub.hubId) }}" data-i18n="action.viewResources">View resources</a>
+              <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                <a class="link-view-resources" href="{{ url_for('operator.resources', hubId=hub.hubId) }}" data-i18n="action.viewResources">View resources</a>
+                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: .72rem;"
+                        onclick="openQuickResourceModal('{{ hub.hubId }}', '{{ hub.name | e }}')"
+                        data-i18n="overview.editResourcesBtn">Chỉnh trạng thái</button>
+              </div>
             </td>
             <td>
               <span class="chip-x {{ 'chip-solid-success' if hub.status == 'ACTIVE' else 'chip-solid-danger' }}"
@@ -224,6 +250,47 @@
     </table>
   </div>
 </section>
+
+<div class="modal fade" id="hubResourceQuickModal" tabindex="-1" aria-labelledby="hubQuickModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content" style="background: var(--color-surface); color: var(--color-text); border-color: var(--color-border);">
+      <div class="modal-header" style="border-color: var(--color-border);">
+        <h5 class="modal-title fw-bold" id="hubQuickModalTitle" data-i18n="overview.quickModalTitle">Chỉnh trạng thái tài nguyên</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body d-flex flex-column gap-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="small fw-semibold" data-i18n="overview.hubStatusLabel">Trạng thái Hub:</span>
+            <select id="quickHubStatusSelect" class="form-select form-select-sm w-auto">
+              <option value="ACTIVE" data-i18n="enum.status.ACTIVE">Hoạt động (ACTIVE)</option>
+              <option value="OFFLINE" data-i18n="enum.status.OFFLINE">Ngoại tuyến (OFFLINE)</option>
+            </select>
+          </div>
+          <select id="quickResCategoryFilter" class="form-select form-select-sm w-auto">
+            <option value="" data-i18n="overview.allCategories">Tất cả loại (Xe / Sạc / Bãi đỗ)</option>
+            <option value="VEHICLE" data-i18n="enum.resourceType.VEHICLE">Phương tiện</option>
+            <option value="CHARGING_PORT" data-i18n="enum.resourceType.CHARGING_PORT">Cổng sạc</option>
+            <option value="PARKING_SPOT" data-i18n="enum.resourceType.PARKING_SPOT">Bãi đỗ</option>
+          </select>
+        </div>
+        <div id="quickResToast" class="small text-success fw-semibold" hidden></div>
+        <div class="table-responsive" style="max-height: 360px;">
+          <table class="table-x">
+            <thead>
+              <tr>
+                <th data-i18n="resources.colType">Loại</th>
+                <th data-i18n="resources.colName">Tên / Mã</th>
+                <th data-i18n="table.operatingStatus">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody id="quickResBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -326,6 +393,88 @@
         safetyEl.className = "fw-medium " + (warning === "Overload" ? "text-danger" : warning === "Danger" ? "text-warning" : "text-success");
       }
     });
+  });
+
+  const QUICK_STATUS_OPTIONS = {
+    VEHICLE: [
+      ["AVAILABLE", "Sẵn sàng (AVAILABLE)"],
+      ["MAINTENANCE", "Bảo trì (MAINTENANCE)"],
+      ["LOCKED", "Khóa xe (LOCKED)"],
+      ["CHARGING", "Đang sạc (CHARGING)"]
+    ],
+    CHARGING_PORT: [
+      ["AVAILABLE", "Sẵn sàng (AVAILABLE)"],
+      ["OUT_OF_ORDER", "Bảo trì / Hỏng (OUT_OF_ORDER)"],
+      ["IN_USE", "Đang sử dụng (IN_USE)"]
+    ],
+    PARKING_SPOT: [
+      ["FREE", "Trống (FREE)"],
+      ["OCCUPIED", "Đã có xe (OCCUPIED)"],
+      ["MAINTENANCE", "Bảo trì (MAINTENANCE)"]
+    ]
+  };
+  let quickHubId = null;
+  let quickResources = [];
+
+  function renderQuickResourceRows() {
+    const tbody = document.getElementById("quickResBody");
+    const cat = document.getElementById("quickResCategoryFilter")?.value || "";
+    if (!tbody) return;
+    const filtered = quickResources.filter(function (r) { return !cat || r.category === cat; }).slice(0, 80);
+    tbody.innerHTML = filtered.map(function (r) {
+      const opts = (QUICK_STATUS_OPTIONS[r.category] || []).map(function (pair) {
+        const label = tr("quickOpt." + r.category + "." + pair[0], pair[1]);
+        return "<option value='" + pair[0] + "'" + (r.status === pair[0] ? " selected" : "") + ">" + escapeHtml(label) + "</option>";
+      }).join("");
+      const typeLabel = tr("enum.resourceType." + r.category, r.typeLabel);
+      return "<tr><td class='small fw-semibold'>" + escapeHtml(typeLabel) + "</td>" +
+        "<td class='small'>" + escapeHtml(r.name) + "</td>" +
+        "<td><select class='form-select form-select-sm' onchange=\"updateQuickResourceStatus('" + escapeHtml(r.category) + "','" + escapeHtml(r.id) + "',this.value)\">" + opts + "</select></td></tr>";
+    }).join("");
+  }
+
+  window.openQuickResourceModal = async function (hubId, hubName) {
+    quickHubId = hubId;
+    const localHubName = window.EHubI18n && window.EHubI18n.hubName ? window.EHubI18n.hubName(hubId, hubName) : hubName;
+    document.getElementById("hubQuickModalTitle").textContent = localHubName + " (" + hubId + ")";
+    const toast = document.getElementById("quickResToast");
+    if (toast) toast.hidden = true;
+    const modalEl = document.getElementById("hubResourceQuickModal");
+    if (modalEl && window.bootstrap) {
+      window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+    const res = await fetch("/api/operator/hubs/" + encodeURIComponent(hubId) + "/resources");
+    const json = await res.json();
+    if (!res.ok || !json.ok) return;
+    quickResources = json.data.resources || [];
+    const hubSel = document.getElementById("quickHubStatusSelect");
+    if (hubSel && json.data.hub) hubSel.value = json.data.hub.status;
+    renderQuickResourceRows();
+  };
+
+  window.updateQuickResourceStatus = async function (category, resourceId, nextStatus) {
+    const res = await fetch("/api/operator/resources/" + encodeURIComponent(category) + "/" + encodeURIComponent(resourceId) + "/status", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: nextStatus })
+    });
+    const json = await res.json();
+    const toast = document.getElementById("quickResToast");
+    if (res.ok && json.ok) {
+      const item = quickResources.find(function (r) { return r.id === resourceId; });
+      if (item) item.status = nextStatus;
+      if (toast) {
+        toast.textContent = resourceId + " → " + tr("enum.status." + nextStatus, nextStatus) + " · " + tr("overview.savedStatusToast", "Đã lưu xuống JSON.");
+        toast.hidden = false;
+      }
+      document.getElementById("overviewRefreshBtn")?.click();
+      if (window.EHubNotif) window.EHubNotif.refresh();
+    }
+  };
+
+  document.getElementById("quickResCategoryFilter")?.addEventListener("change", renderQuickResourceRows);
+  document.getElementById("quickHubStatusSelect")?.addEventListener("change", function () {
+    if (quickHubId) window.updateQuickResourceStatus("HUB", quickHubId, this.value);
   });
 })();
 </script>

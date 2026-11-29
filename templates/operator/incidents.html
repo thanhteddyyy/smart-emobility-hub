@@ -49,7 +49,7 @@
             data-priority="{{ inc.priority }}"
             data-status="{{ inc.status }}"
             data-search="{{ inc.id | lower }} {{ inc.hubName | lower }} {{ inc.resourceId | lower }} {{ inc.resourceType | lower }} {{ inc.reason | lower }} {{ inc.description | lower }}">
-          <td class="fw-semibold">{{ inc.hubName }}</td>
+          <td class="fw-semibold" data-i18n="hubName.{{ inc.hubId }}">{{ inc.hubName }}</td>
           <td>
             <div class="fw-semibold" data-i18n="incidentDesc.{{ inc.id }}">{{ inc.description }}</div>
             <div class="small text-muted-2">{{ inc.id }} · {{ inc.resourceId }}</div>
@@ -59,10 +59,12 @@
             <span class="chip-x chip-soft-warning mt-1" data-i18n="enum.resourceType.{{ inc.resourceType }}">{{ inc.resourceType }}</span>
           </td>
           <td>
-            <span class="chip-x {{ 'chip-soft-danger' if inc.priority == 'HIGH' else 'chip-soft-warning' if inc.priority == 'MEDIUM' else 'chip-soft-success' }}"
-                  data-i18n="{{ 'priority.high' if inc.priority == 'HIGH' else 'priority.medium' if inc.priority == 'MEDIUM' else 'priority.low' }}">
-              {{ inc.priority | title }}
-            </span>
+            <select class="form-select form-select-sm w-auto fw-semibold {{ 'text-danger' if inc.priority == 'HIGH' else 'text-warning' if inc.priority == 'MEDIUM' else 'text-success' }}"
+                    onchange="updateIncidentPriority('{{ inc.id }}', this)">
+              {% for p in ['HIGH', 'MEDIUM', 'LOW'] %}
+                <option value="{{ p }}" {{ 'selected' if inc.priority == p }} data-i18n="priority.{{ p | lower }}">{{ p | title }}</option>
+              {% endfor %}
+            </select>
           </td>
           <td>
             {% if inc.operator %}
@@ -127,6 +129,26 @@
   if (searchEl) searchEl.addEventListener("input", filterIncidents);
   if (prioEl) prioEl.addEventListener("change", filterIncidents);
   if (statusEl) statusEl.addEventListener("change", filterIncidents);
+
+  window.updateIncidentPriority = async function (incidentId, selectEl) {
+    const nextPriority = selectEl.value;
+    try {
+      const res = await fetch("/api/incidents/" + encodeURIComponent(incidentId) + "/priority", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priority: nextPriority })
+      });
+      if (!res.ok) return;
+      const row = selectEl.closest("tr");
+      if (row) row.dataset.priority = nextPriority;
+      selectEl.className = "form-select form-select-sm w-auto fw-semibold " + (
+        nextPriority === "HIGH" ? "text-danger" : nextPriority === "MEDIUM" ? "text-warning" : "text-success"
+      );
+      if (window.EHubNotif) window.EHubNotif.refresh();
+    } catch (err) {
+      console.warn("Update incident priority failed:", err);
+    }
+  };
 })();
 </script>
 {% endblock %}

@@ -16,7 +16,7 @@
   <div class="mt-2 small">
     <span data-i18n="return.suggestedHub">Gợi ý trạm còn chỗ trống:</span>
     <a class="fw-bold" href="{{ url_for('student.returnPage', bookingId=booking.id if booking else None, hubId=suggestedHub.hubId) }}">
-      {{ suggestedHub.name }} ({{ suggestedHub.emptySpots }}/{{ suggestedHub.totalSpots }})
+      <span data-i18n="hubName.{{ suggestedHub.hubId }}">{{ suggestedHub.name }}</span> ({{ suggestedHub.emptySpots }}/{{ suggestedHub.totalSpots }})
     </a>
   </div>
   {% endif %}
@@ -33,7 +33,7 @@
     <label for="returnHubSelect" class="form-label fw-semibold small" style="color: var(--color-text);" data-i18n="return.selectHub">Chọn trạm trả xe</label>
     <select id="returnHubSelect" name="hubId" class="form-select mb-3">
       {% for h in activeHubs %}
-      <option value="{{ h.hubId }}" {{ 'selected' if h.hubId == selectedHubId }}>
+      <option value="{{ h.hubId }}" data-hub-name="{{ h.name }}" data-slots="{{ h.emptySpots }}/{{ h.totalSpots }}" {{ 'selected' if h.hubId == selectedHubId }}>
         {{ h.name }} ({{ h.emptySpots }}/{{ h.totalSpots }})
       </option>
       {% endfor %}
@@ -68,11 +68,21 @@
     const map = L.map("returnMap").setView([first.lat, first.lng], 15);
     if (window.EHubMap) window.EHubMap.attachBaseLayer(map);
     hubs.forEach(function (h) {
-      L.circleMarker([h.lat, h.lng], { radius: 9 }).addTo(map).bindTooltip(h.name + " (" + h.emptySpots + ")").on("click", function () {
+      const hName = window.EHubI18n ? window.EHubI18n.hubName(h.hubId, h.name) : h.name;
+      L.circleMarker([h.lat, h.lng], { radius: 9 }).addTo(map).bindTooltip(hName + " (" + h.emptySpots + ")").on("click", function () {
         select.value = h.hubId;
         map.panTo([h.lat, h.lng]);
       });
     });
+    function localizeReturnOptions() {
+      if (!select || !window.EHubI18n) return;
+      Array.from(select.options).forEach(function (opt) {
+        const name = window.EHubI18n.hubName(opt.value, opt.dataset.hubName || opt.textContent);
+        opt.textContent = name + " (" + (opt.dataset.slots || "") + ")";
+      });
+    }
+    localizeReturnOptions();
+    document.addEventListener("ehub:langchange", localizeReturnOptions);
     select.addEventListener("change", function () {
       const picked = hubs.find(h => h.hubId === select.value);
       if (picked) map.panTo([picked.lat, picked.lng]);

@@ -13,6 +13,7 @@ from data import mock_data as db
 from services import (
     booking_service,
     charging_service,
+    notification_service,
     search_service,
     status_service,
     trip_service,
@@ -23,11 +24,10 @@ from services.errors import ServiceError
 bp = Blueprint("student", __name__)
 
 CHARGING_TIME_SLOTS = [
-    "09:00 - 10:00",
-    "10:00 - 11:00",
-    "11:00 - 12:00",
-    "14:00 - 15:00",
-    "16:00 - 17:00",
+    "08:00 - 12:00",
+    "12:00 - 16:00",
+    "16:00 - 20:00",
+    "20:00 - 24:00",
 ]
 
 
@@ -86,6 +86,7 @@ PAGES = {
     "charging": ("student.charging", True),
     "charging-review": ("student.chargingReview", True),
     "charging-suggest": ("student.chargingSuggest", True),
+    "notifications": ("student.notifications", True),
 }
 
 
@@ -380,6 +381,37 @@ def chargingSuggest():
         availablePort=availablePort,
         distanceKm=distanceKm,
         vehicle=activeVehicle,
+        error=error,
+    )
+
+
+@bp.route("/notifications", methods=["GET", "POST"])
+@loginRequired("STUDENT")
+def notifications():
+    user = session.get("user")
+    sentSuccess = False
+    error = None
+    if request.method == "POST":
+        try:
+            notification_service.createStudentRequest(
+                user,
+                request.form.get("hubId", ""),
+                request.form.get("category", "SUPPORT"),
+                request.form.get("message", ""),
+            )
+            sentSuccess = True
+        except ServiceError as e:
+            error = e
+
+    inbox = notification_service.getNotifications(user, limit=50)
+    myRequests = notification_service.listStudentRequests(user["id"])
+    return render_template(
+        "student/notifications.html",
+        notifications=inbox["items"],
+        unreadCount=inbox["unreadCount"],
+        myRequests=myRequests,
+        hubs=list(db.HUBS),
+        sentSuccess=sentSuccess,
         error=error,
     )
 

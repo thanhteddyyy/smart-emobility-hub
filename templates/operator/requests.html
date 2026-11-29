@@ -1,0 +1,104 @@
+{% extends "base_dashboard.html" %}
+{% block heading %}<span data-i18n="dash.requests">Yêu cầu từ Sinh viên</span>{% endblock %}
+
+{% block content %}
+{% if repliedId %}
+  <div class="alert-x success"><i class="bi bi-check-circle me-2"></i><span data-i18n="requests.repliedToast">Đã gửi phản hồi tới Sinh viên cho yêu cầu</span> #{{ repliedId }}.</div>
+{% elif error %}
+  <div class="alert-x danger"><i class="bi bi-exclamation-circle me-2"></i>{{ error.message }}</div>
+{% endif %}
+
+<section class="panel-card d-flex flex-column gap-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h2 class="panel-title m-0" data-i18n="requests.pageTitle">Danh sách yêu cầu từ Sinh viên</h2>
+    <div class="d-flex flex-wrap gap-2">
+      <input type="text" id="reqSearchInput" class="form-control form-control-sm" style="width: 220px;"
+             placeholder="Tìm mã, sinh viên, nội dung..." data-i18n-placeholder="requests.searchPlaceholder">
+      <select id="reqKindFilter" class="form-select form-select-sm w-auto">
+        <option value="" data-i18n="requests.allKinds">Tất cả loại</option>
+        <option value="SUPPORT" data-i18n="requests.kindSupport">Hỗ trợ / Góp ý</option>
+        <option value="BOOKING" data-i18n="requests.kindBooking">Đặt xe / Chỗ đỗ</option>
+        <option value="CHARGING" data-i18n="requests.kindCharging">Đăng ký sạc</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="table-responsive table-scroll-x">
+    <table class="table-x" id="operatorRequestsTable">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th data-i18n="requests.colStudent">Sinh viên</th>
+          <th data-i18n="requests.colKind">Loại</th>
+          <th data-i18n="table.hub">Hub</th>
+          <th data-i18n="requests.colSummary">Nội dung yêu cầu</th>
+          <th data-i18n="table.status">Trạng thái</th>
+          <th data-i18n="incidents.colActions">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for req in requests %}
+        <tr class="op-req-row"
+            data-kind="{{ req.kind }}"
+            data-search="{{ req.id | lower }} {{ req.userName | lower }} {{ req.userEmail | lower }} {{ req.hubName | lower }} {{ req.summary | lower }}">
+          <td class="fw-semibold">{{ req.id }}</td>
+          <td>
+            <div class="fw-semibold"{% if req.userId == '2413148' %} data-i18n="userName.2413148"{% endif %}>{{ req.userName }}</div>
+            <div class="small text-muted-2">{{ req.userEmail or req.userId }}</div>
+          </td>
+          <td>
+            <span class="chip-x {{ 'chip-soft-danger' if req.kind == 'SUPPORT' else 'chip-soft-warning' if req.kind == 'CHARGING' else 'chip-soft-success' }}"
+                  data-i18n="enum.reqKind.{{ req.kind }}">
+              {{ req.kind }}
+            </span>
+          </td>
+          <td data-i18n="hubName.{{ req.hubId or 'ALL' }}">{{ req.hubName }}</td>
+          <td style="min-width: 220px;">
+            <div data-lang-vi="{{ req.summary }}" data-lang-en="{{ req.summaryEn or req.summary }}">{{ req.summary }}</div>
+            <div class="small text-muted-2">{{ req.createdAt.replace('T', ' ')[:16] }}</div>
+            {% if req.operatorReply %}
+              <div class="small text-success mt-1"><i class="bi bi-reply-fill me-1"></i><span data-lang-vi="{{ req.operatorReply }}" data-lang-en="{{ req.operatorReplyEn or req.operatorReply }}">{{ req.operatorReply }}</span></div>
+            {% endif %}
+          </td>
+          <td>
+            <span class="chip-x {{ 'chip-soft-success' if req.status in ('RESOLVED', 'COMPLETED', 'APPROVED') else 'chip-soft-warning' }}"
+                  data-i18n="enum.status.{{ req.status }}">{{ req.status }}</span>
+          </td>
+          <td style="min-width: 240px;">
+            <form method="post" action="{{ url_for('operator.requests') }}" class="d-flex gap-1">
+              <input type="hidden" name="requestId" value="{{ req.id }}">
+              <input type="text" name="replyMessage" class="form-control form-control-sm"
+                     placeholder="Nhắn phản hồi..." data-i18n-placeholder="requests.replyPlaceholder" required>
+              <button type="submit" class="btn btn-sm btn-primary text-nowrap" data-i18n="requests.replyBtn">Gửi</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="text-center text-muted-2 py-4" data-i18n="requests.empty">Chưa có yêu cầu nào từ Sinh viên.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const searchEl = document.getElementById("reqSearchInput");
+  const kindEl = document.getElementById("reqKindFilter");
+  function applyFilter() {
+    const q = (searchEl ? searchEl.value : "").trim().toLowerCase();
+    const kind = kindEl ? kindEl.value : "";
+    document.querySelectorAll("#operatorRequestsTable tbody tr.op-req-row").forEach(function (row) {
+      const ok = (!q || row.dataset.search.includes(q)) && (!kind || row.dataset.kind === kind);
+      row.style.display = ok ? "" : "none";
+    });
+  }
+  if (searchEl) searchEl.addEventListener("input", applyFilter);
+  if (kindEl) kindEl.addEventListener("change", applyFilter);
+})();
+</script>
+{% endblock %}

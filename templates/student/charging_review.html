@@ -20,12 +20,12 @@
 {% if registration %}
 <div class="alert-x success mb-3">
   <b data-i18n="chargingReview.successTitle">Đăng ký sạc thành công!</b>
-  <div class="small mt-1">{{ registration.id }} • {{ hub.name if hub else hubId }} • {{ registration.portId }} ({{ registration.timeSlot }})</div>
+  <div class="small mt-1">{{ registration.id }} • <span data-i18n="hubName.{{ hub.id if hub else hubId }}">{{ hub.name if hub else hubId }}</span> • {{ registration.portId }} ({{ registration.timeSlot }})</div>
 </div>
 {% endif %}
 
 <article class="card-x p-3 mb-3">
-  <h2 class="h5 fw-bold mb-3" style="color: var(--color-text);">{{ hub.name if hub else hubId }} • {{ portId or '—' }}</h2>
+  <h2 class="h5 fw-bold mb-3" style="color: var(--color-text);"><span data-i18n="hubName.{{ hub.id if hub else hubId }}">{{ hub.name if hub else hubId }}</span> • {{ portId or '—' }}</h2>
   <div class="small" style="color: var(--color-muted); line-height: 1.7;">
     <div><span data-i18n="chargingReview.vehicleLabel">Xe:</span> <b>{{ vehicleId }}</b></div>
     <div><span data-i18n="chargingReview.dateLabel">Ngày:</span> <b>{{ currentDate }}</b></div>

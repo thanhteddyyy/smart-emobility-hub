@@ -10,8 +10,35 @@
   const origin = JSON.parse(byId('originData').textContent);
   const slot = byId('slot');
   let hub, mode, state, alternate, map, route, lastBookingId = null, busy = false;
+  const markerLabels = [];
+  const HUB_ALIASES = {
+    H1: ['ga metro', 'metro', 'metro station', 'vnuhcm metro', 'vnu-hcm metro station'],
+    H2: ['ktx khu a', 'ky tuc xa khu a', 'dorm a', 'dormitory a', 'ktx a'],
+    H3: ['ktx khu b', 'ky tuc xa khu b', 'dorm b', 'dormitory b', 'ktx b'],
+    H4: ['bach khoa', 'hcmut', 'bk cs2', 'bach khoa cs2', 'hcmut campus 2', 'polytechnic'],
+    H5: ['nha van hoa sinh vien', 'nvh', 'student cultural house', 'cultural house']
+  };
+  const EN_HUB_NAMES = {
+    H1: 'VNU-HCM Metro Station',
+    H2: 'Dorm A',
+    H3: 'Dorm B',
+    H4: 'HCMUT Campus 2',
+    H5: 'Student Cultural House'
+  };
+  function displayHubName(h) {
+    if (!h) return '';
+    return document.documentElement.lang === 'en' ? (EN_HUB_NAMES[h.hubId] || h.name) : h.name;
+  }
   function translate() { window.EHubI18n.applyLanguage(document.documentElement.lang || 'vi'); }
   function label(id, key) { byId(id).dataset.i18n = key; }
+
+  function fitOverviewBounds() {
+    if (!map) return;
+    const pts = hubs.map(h => [h.lat, h.lng]);
+    if (origin) pts.push([origin.lat, origin.lng]);
+    if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 });
+    else if (origin) map.setView([origin.lat, origin.lng], 15);
+  }
 
   function initMap() {
     if (map) return;
@@ -24,46 +51,79 @@
     delete box.dataset.i18n;
     box.textContent = '';
     const start = [origin.lat, origin.lng];
-    map = L.map(box).setView(start, 15);
+    map = L.map(box).setView(start, 14);
+    fitOverviewBounds();
     map.zoomControl.setPosition('bottomleft');
     if (window.EHubMap) window.EHubMap.attachBaseLayer(map);
-    else L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(map);
-    hubs.forEach((h, i) => L.circleMarker([h.lat, h.lng], { radius: 11 })
-      .addTo(map).bindTooltip(Object.assign(document.createElement('span'), { textContent: h.name }))
-      .on('click', () => selectHub(i)));
+    else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+    markerLabels.length = 0;
+    hubs.forEach((h, i) => {
+      const tipSpan = Object.assign(document.createElement('span'), { textContent: displayHubName(h) });
+      markerLabels.push(tipSpan);
+      L.circleMarker([h.lat, h.lng], { radius: 11 })
+        .addTo(map).bindTooltip(tipSpan)
+        .on('click', () => selectHub(i));
+    });
     const markerLabel = document.createElement('span');
     markerLabel.dataset.i18n = 'tv.origin';
-    markerLabel.textContent = 'BK CS2';
+    markerLabel.textContent = window.EHubI18n ? window.EHubI18n.t('tv.origin', 'BK CS2') : 'BK CS2';
     L.circleMarker(start, { radius: 5, interactive: false, color: 'white', fillColor: 'blue', fillOpacity: 1 })
       .addTo(map).bindTooltip(markerLabel, { permanent: true, direction: 'bottom' });
     new ResizeObserver(() => map.invalidateSize()).observe(box);
   }
 
+  document.addEventListener('ehub:langchange', () => {
+    markerLabels.forEach((span, i) => {
+      if (hubs[i]) span.textContent = displayHubName(hubs[i]);
+    });
+    choices.forEach((button, i) => {
+      if (hubs[i]) button.textContent = displayHubName(hubs[i]);
+    });
+    if (hub) {
+      query.value = displayHubName(hub);
+      if (byId('place')) byId('place').textContent = displayHubName(hub);
+    }
+  });
+
   function selectHub(index) {
     hub = hubs[index];
     suggestions.hidden = true;
     byId('sheet').hidden = !hub;
-    query.value = hub?.name || '';
+    query.value = displayHubName(hub);
     cards.forEach((card, i) => { card.hidden = i !== index; });
     if (route) { route.remove(); route = null; }
     if (!map) return;
     map.invalidateSize();
     const start = [origin.lat, origin.lng];
-    if (!hub) { map.setView(start, 15); return; }
+    if (!hub) { fitOverviewBounds(); return; }
     const end = [hub.lat, hub.lng];
     if (hub.lat === origin.lat && hub.lng === origin.lng) map.setView(start, 16);
     else {
+      const selectedHub = hub;
       route = L.polyline([start, end], { dashArray: '5 8', interactive: false }).addTo(map);
       map.fitBounds(route.getBounds(), { padding: [30, 50], maxZoom: 16 });
+      if (window.EHubMap && window.EHubMap.fetchStreetRoute) {
+        window.EHubMap.fetchStreetRoute(start, end, 'foot').then(coords => {
+          if (!coords || coords.length < 2 || hub !== selectedHub || !route) return;
+          route.setLatLngs(coords);
+          map.fitBounds(route.getBounds(), { padding: [30, 50], maxZoom: 16 });
+        });
+      }
     }
   }
 
   function normalize(value) {
-    return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd');
+    return String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd');
   }
   function suggest() {
-    const term = normalize(query.value.trim()).replace('ky tuc xa', 'ktx');
-    choices.forEach((button, i) => { button.parentElement.hidden = !normalize(hubs[i].name).includes(term); });
+    const rawTerm = normalize(query.value.trim());
+    const term = rawTerm.replace('ky tuc xa', 'ktx');
+    choices.forEach((button, i) => {
+      const h = hubs[i];
+      button.textContent = displayHubName(h);
+      const haystack = [normalize(h.name), normalize(h.hubId), ...(HUB_ALIASES[h.hubId] || [])].join(' ');
+      button.parentElement.hidden = Boolean(term) && !haystack.includes(term) && !haystack.includes(rawTerm);
+    });
     byId('noMatches').hidden = choices.some(button => !button.parentElement.hidden);
     suggestions.hidden = false;
   }
@@ -113,7 +173,7 @@
     vehicles.replaceChildren(...available.map(v => new Option(v.model + ' (#' + v.id + ')', v.id)));
     vehicles.onchange = () => byId('battery').textContent = available[vehicles.selectedIndex]?.batteryLevel ?? '—';
     vehicles.onchange();
-    byId('place').textContent = hub.name;
+    byId('place').textContent = displayHubName(hub);
 
     choose(tab);
     if (!dialog.open) dialog.showModal();
@@ -130,7 +190,7 @@
     byId('genericFeedback').hidden = panels.some(panel => !panel.hidden);
     byId('lostBike').textContent = byId('vehicles').selectedOptions[0]?.textContent || '';
     label('feedbackTitle', 'tv.' + code); label('feedbackBody', 'tv.' + code + 'Body');
-    byId('alternative').textContent = code === 'HUB_FULL' && alternate ? alternate.name + ' · 🅿 ' + alternate.emptySpots : '';
+    byId('alternative').textContent = code === 'HUB_FULL' && alternate ? displayHubName(alternate) + ' · 🅿 ' + alternate.emptySpots : '';
     const actions = {
       SUCCESS: mode === 'vehicle' ? 'tv.goPickup' : 'tv.done',
       HUB_FULL: alternate ? 'tv.switch' : 'tv.back',

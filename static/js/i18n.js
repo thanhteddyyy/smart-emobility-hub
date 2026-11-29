@@ -51,6 +51,19 @@
         }
       }
     });
+    document.querySelectorAll("[data-lang-vi],[data-lang-en]").forEach(function (el) {
+      const val = currentLang === "en" ? el.dataset.langEn : el.dataset.langVi;
+      if (val) el.textContent = val;
+    });
+  }
+
+  function hubName(hubId, fallback) {
+    if (!hubId) return t("hubName.ALL", fallback || "Toàn mạng lưới");
+    return t("hubName." + hubId, fallback || hubId);
+  }
+
+  function reapply() {
+    applyDomTranslations(currentDict);
   }
 
   async function applyLanguage(lang) {
@@ -84,5 +97,7 @@
     applyLanguage: applyLanguage,
     t: t,
     getLang: getLang,
+    hubName: hubName,
+    reapply: reapply,
   };
 })();

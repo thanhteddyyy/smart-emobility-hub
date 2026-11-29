@@ -3,8 +3,15 @@ from datetime import datetime
 
 import config
 from data import mock_data as db
-from services import status_service
-from services.errors import ACCESS_DENIED, SESSION_EXPIRED, ServiceError
+from services import audit_service, notification_service, status_service
+from services.errors import ACCESS_DENIED, INVALID_PARAMETERS, RESOURCE_NOT_FOUND, SESSION_EXPIRED, ServiceError
+
+_ALLOWED_RESOURCE_STATUSES = {
+    "VEHICLE": ("AVAILABLE", "MAINTENANCE", "LOCKED", "CHARGING"),
+    "CHARGING_PORT": ("AVAILABLE", "OUT_OF_ORDER", "IN_USE"),
+    "PARKING_SPOT": ("FREE", "OCCUPIED", "MAINTENANCE"),
+    "HUB": ("ACTIVE", "OFFLINE"),
+}
 
 
 def validateOperatorAccess(session):
@@ -110,6 +117,7 @@ def getNetworkOverview(filter=None):
         "inUseVehicles": sum(v["status"] == "IN_USE" for v in db.VEHICLES),
         "chargingVehicles": sum(v["status"] == "CHARGING" for v in db.VEHICLES),
         "maintenanceVehicles": sum(v["status"] == "MAINTENANCE" for v in db.VEHICLES),
+        "lockedVehicles": sum(v["status"] == "LOCKED" for v in db.VEHICLES),
         "reservedVehicles": sum(v["status"] == "RESERVED" for v in db.VEHICLES),
         "availablePorts": sum(p["status"] == "AVAILABLE" for p in db.CHARGING_PORTS),
         "totalPorts": len(db.CHARGING_PORTS),
@@ -121,4 +129,64 @@ def getNetworkOverview(filter=None):
         "incidents": incidentsMap,
         "hubs": hubs,
         "updatedAt": now,
+    }
+
+
+def updateResourceStatus(operatorId, category, resourceId, newStatus):
+    """Operator chỉnh trực tiếp trạng thái Xe / Cổng sạc / Bãi đỗ / Hub và lưu vào state.json."""
+    normCategory = (category or "").strip().upper()
+    normStatus = (newStatus or "").strip().upper()
+    allowed = _ALLOWED_RESOURCE_STATUSES.get(normCategory)
+    if not allowed or normStatus not in allowed:
+        raise ServiceError(INVALID_PARAMETERS, "Loại tài nguyên hoặc trạng thái mới không hợp lệ.")
+
+    now = datetime.now().isoformat(timespec="seconds")
+    collectionMap = {
+        "VEHICLE": db.VEHICLES,
+        "CHARGING_PORT": db.CHARGING_PORTS,
+        "PARKING_SPOT": db.PARKING_SPOTS,
+        "HUB": db.HUBS,
+    }
+
+    with db.DATA_LOCK:
+        target = db.findById(collectionMap[normCategory], resourceId)
+        if not target:
+            raise ServiceError(RESOURCE_NOT_FOUND, f"Không tìm thấy tài nguyên {resourceId}.")
+        prevStatus = target.get("status", "")
+        target["status"] = normStatus
+        target["lastUpdatedAt"] = now
+        hubId = target["id"] if normCategory == "HUB" else target.get("hubId", "")
+
+    audit_service.record(
+        operatorId,
+        "UPDATE_RESOURCE_STATUS",
+        resourceId,
+        f"{normCategory}: {prevStatus} -> {normStatus}",
+    )
+    notification_service.notifyOperators(
+        f"Cập nhật trạng thái {resourceId}",
+        f"{operatorId} đã chuyển {resourceId} từ {prevStatus} sang {normStatus}.",
+        notifType="STATUS_UPDATE",
+        details={
+            "Loại": normCategory,
+            "Mã tài nguyên": resourceId,
+            "Trạng thái cũ": prevStatus,
+            "Trạng thái mới": normStatus,
+        },
+        titleEn=f"Updated status for {resourceId}",
+        summaryEn=f"{operatorId} changed {resourceId} from {prevStatus} to {normStatus}.",
+        detailsEn={
+            "Category": normCategory,
+            "Resource ID": resourceId,
+            "Previous Status": prevStatus,
+            "New Status": normStatus,
+        },
+    )
+    db.saveState()
+    return {
+        "id": resourceId,
+        "category": normCategory,
+        "hubId": hubId,
+        "status": normStatus,
+        "lastUpdatedAt": now,
     }

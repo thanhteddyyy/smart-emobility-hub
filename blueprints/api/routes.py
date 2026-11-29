@@ -7,7 +7,19 @@ Quy ước trả về:
 """
 from flask import Blueprint, jsonify, request, session
 
-from services import booking_service, monitor_service, realtime_service, trip_service, charging_service, dispatch_service, incident_service, schedule_service, simulation_service
+from services import (
+    alert_service,
+    booking_service,
+    charging_service,
+    dispatch_service,
+    incident_service,
+    monitor_service,
+    notification_service,
+    realtime_service,
+    schedule_service,
+    simulation_service,
+    trip_service,
+)
 
 from services.errors import ServiceError
 
@@ -338,4 +350,165 @@ def simulateWhatIf():
         return jsonify({"ok": True, "data": report})
     except ServiceError as e:
         status_code = 409 if e.code == "INVALID_PARAMETERS" else 400
+        return jsonify(e.toDict()), status_code
+
+
+@bp.route("/what-if/reports", methods=["GET"])
+def listWhatIfReports():
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    if user["role"] != "OPERATOR":
+        return jsonify({"ok": False, "error": "FORBIDDEN", "message": "Không có quyền truy cập."}), 403
+    return jsonify({"ok": True, "data": simulation_service.listSavedReports()})
+
+
+@bp.route("/what-if/reports", methods=["POST"])
+def saveWhatIfReport():
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    if user["role"] != "OPERATOR":
+        return jsonify({"ok": False, "error": "FORBIDDEN", "message": "Không có quyền truy cập."}), 403
+    data = request.get_json(silent=True) or {}
+    reportData = data.get("report") if isinstance(data.get("report"), dict) else data
+    saved = simulation_service.saveReportToFile(user["id"], reportData)
+    return jsonify({"ok": True, "data": saved})
+
+
+# ---------- Thông báo & Yêu cầu Sinh viên ----------
+@bp.route("/notifications", methods=["GET"])
+def getNotifications():
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": True, "items": [], "unreadCount": 0})
+    limit = request.args.get("limit", 30, type=int)
+    payload = notification_service.getNotifications(user, limit=limit)
+    return jsonify({"ok": True, **payload})
+
+
+@bp.route("/notifications/<notifId>/read", methods=["POST"])
+def markNotificationRead(notifId):
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    try:
+        updated = notification_service.markRead(user, notifId)
+        return jsonify({"ok": True, "data": updated})
+    except ServiceError as e:
+        return jsonify(e.toDict()), 404
+
+
+@bp.route("/notifications/read-all", methods=["POST"])
+def markAllNotificationsRead():
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    count = notification_service.markAllRead(user)
+    return jsonify({"ok": True, "updated": count})
+
+
+@bp.route("/student/requests", methods=["POST"])
+def createStudentRequestApi():
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    data = request.get_json(silent=True) or {}
+    req = notification_service.createStudentRequest(
+        user,
+        data.get("hubId", ""),
+        data.get("category", "SUPPORT"),
+        data.get("message", ""),
+    )
+    return jsonify({"ok": True, "data": req})
+
+
+@bp.route("/operator/user-requests", methods=["GET"])
+def listOperatorRequestsApi():
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    if user["role"] != "OPERATOR":
+        return jsonify({"ok": False, "error": "FORBIDDEN", "message": "Không có quyền truy cập."}), 403
+    limit = request.args.get("limit", type=int)
+    return jsonify({"ok": True, "data": notification_service.listOperatorUserRequests(limit=limit)})
+
+
+@bp.route("/operator/user-requests/<requestId>/reply", methods=["POST"])
+def replyOperatorRequestApi(requestId):
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    if user["role"] != "OPERATOR":
+        return jsonify({"ok": False, "error": "FORBIDDEN", "message": "Không có quyền truy cập."}), 403
+    data = request.get_json(silent=True) or {}
+    result = notification_service.replyUserRequest(
+        user,
+        requestId,
+        data.get("replyMessage", ""),
+        data.get("status", "RESOLVED"),
+    )
+    return jsonify({"ok": True, "data": result})
+
+
+# ---------- Operator: Chỉnh trạng thái tài nguyên, hoàn thành điều phối & ưu tiên sự cố ----------
+@bp.route("/operator/hubs/<hubId>/resources", methods=["GET"])
+def getOperatorHubResourcesApi(hubId):
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    if user["role"] != "OPERATOR":
+        return jsonify({"ok": False, "error": "FORBIDDEN", "message": "Không có quyền truy cập."}), 403
+    try:
+        res = alert_service.getHubResources(hubId)
+        return jsonify({"ok": True, "data": res})
+    except ServiceError as e:
+        return jsonify(e.toDict()), 404
+
+
+@bp.route("/operator/resources/<category>/<resourceId>/status", methods=["PATCH", "POST"])
+def updateResourceStatusApi(category, resourceId):
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    if user["role"] != "OPERATOR":
+        return jsonify({"ok": False, "error": "FORBIDDEN", "message": "Không có quyền truy cập."}), 403
+    data = request.get_json(silent=True) or {}
+    try:
+        updated = monitor_service.updateResourceStatus(user["id"], category, resourceId, data.get("status"))
+        overview = monitor_service.getNetworkOverview()
+        return jsonify({"ok": True, "data": updated, "network": overview})
+    except ServiceError as e:
+        status_code = 404 if e.code == "RESOURCE_NOT_FOUND" else 400
+        return jsonify(e.toDict()), status_code
+
+
+@bp.route("/dispatch-orders/<orderId>/complete", methods=["POST"])
+def completeDispatchOrderApi(orderId):
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    if user["role"] != "OPERATOR":
+        return jsonify({"ok": False, "error": "FORBIDDEN", "message": "Không có quyền truy cập."}), 403
+    try:
+        order = dispatch_service.completeDispatchOrder(user["id"], orderId)
+        return jsonify({"ok": True, "data": order})
+    except ServiceError as e:
+        status_code = 409 if e.code == "DISPATCH_CONFLICT" else 400
+        return jsonify(e.toDict()), status_code
+
+
+@bp.route("/incidents/<incidentId>/priority", methods=["PATCH", "POST"])
+def updateIncidentPriorityApi(incidentId):
+    user = session.get("user")
+    if not user:
+        return jsonify({"ok": False, "error": "LOGIN_REQUIRED", "message": "Cần đăng nhập."}), 401
+    if user["role"] != "OPERATOR":
+        return jsonify({"ok": False, "error": "FORBIDDEN", "message": "Không có quyền truy cập."}), 403
+    data = request.get_json(silent=True) or {}
+    try:
+        updated = incident_service.updateIncidentPriority(user["id"], incidentId, data.get("priority"))
+        return jsonify({"ok": True, "data": updated})
+    except ServiceError as e:
+        status_code = 404 if e.code == "INCIDENT_NOT_FOUND" else 400
         return jsonify(e.toDict()), status_code

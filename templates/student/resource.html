@@ -5,7 +5,7 @@
   <h1 class="h3 fw-bold mb-1" style="color: var(--color-text);" data-i18n="resource.title">Chi tiết xe / Hub</h1>
   {% if hubStatus %}
   <p class="mb-0 small" style="color: var(--color-muted);">
-    {{ hubStatus.name }}{% if selectedVehicle %} • {{ selectedVehicle.id }} ({{ selectedVehicle.model }}){% endif %}
+    <span data-i18n="hubName.{{ hubStatus.hubId }}">{{ hubStatus.name }}</span>{% if selectedVehicle %} • {{ selectedVehicle.id }} ({{ selectedVehicle.model }}){% endif %}
   </p>
   {% endif %}
 </div>

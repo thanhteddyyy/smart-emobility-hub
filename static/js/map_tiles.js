@@ -1,11 +1,29 @@
 /* Bộ nạp bản đồ tin cậy 3 lớp cho E-Hub:
    1. Dual-CDN Leaflet (jsDelivr chính + unpkg dự phòng tự động).
-   2. Tự động chuyển đổi nhiều máy chủ bản đồ miễn phí không cần API key (Esri Street -> Esri Topo -> OSM -> OSM DE) + retry từng tile.
-   3. Lớp nền vector nội bộ khu vực ĐHQG-HCM hiển thị ngay dưới tilePane (không bao giờ xám trắng). */
+   2. Tự động chuyển đổi nhiều máy chủ bản đồ miễn phí không cần API key (OSM -> OSM DE -> Esri Street -> Esri Topo) + chế độ Ảnh vệ tinh (Esri World Imagery + nhãn đường).
+   3. Lớp nền vector nội bộ khu vực ĐHQG-HCM hiển thị ngay dưới tilePane (không bao giờ xám trắng) + hỗ trợ vẽ đường bám phố qua OSRM. */
 (function () {
-  const PROVIDER_KEY = "ehub-map-provider-v2";
+  const PROVIDER_KEY = "ehub-map-provider-v4";
+  const MODE_KEY = "ehub-map-mode-v1";
+  const routeCache = new Map();
 
   const TILE_PROVIDERS = [
+    {
+      name: "OpenStreetMap",
+      url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      options: {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap contributors",
+      },
+    },
+    {
+      name: "OpenStreetMap DE",
+      url: "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
+      options: {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap contributors",
+      },
+    },
     {
       name: "Esri World Street Map",
       url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
@@ -22,20 +40,27 @@
         attribution: "Tiles © Esri",
       },
     },
+  ];
+
+  const SATELLITE_LAYERS = [
     {
-      name: "OpenStreetMap",
-      url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       options: {
         maxZoom: 19,
-        attribution: "© OpenStreetMap contributors",
+        attribution: "Tiles © Esri",
       },
     },
     {
-      name: "OpenStreetMap DE",
-      url: "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
       options: {
         maxZoom: 19,
-        attribution: "© OpenStreetMap contributors",
+        opacity: 0.75,
+      },
+    },
+    {
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+      options: {
+        maxZoom: 19,
       },
     },
   ];
@@ -280,23 +305,35 @@
       ).addTo(map)
     );
 
-    // 5. Nhãn khu vực nội bộ
-    [
-      { pos: [10.8814, 106.7966], text: "Hồ Đá" },
-      { pos: [10.8768, 106.7960], text: "KĐT ĐHQG-HCM" },
-      { pos: [10.8654, 106.8008], text: "Xa lộ Hà Nội · Metro #1" },
-    ].forEach(function (item) {
-      L.marker(item.pos, {
+    // 5. Nhãn khu vực nội bộ (song ngữ VN/EN)
+    const underlayLabelSpecs = [
+      { pos: [10.8814, 106.7966], vi: "Hồ Đá", en: "Stone Lake" },
+      { pos: [10.8768, 106.7960], vi: "KĐT ĐHQG-HCM", en: "VNU-HCM Urban Campus" },
+      { pos: [10.8654, 106.8008], vi: "Xa lộ Hà Nội · Metro #1", en: "Hanoi Hwy · Metro #1" },
+    ];
+    const underlayLabels = underlayLabelSpecs.map(function (item) {
+      const isEn = (document.documentElement.lang || "vi").toLowerCase().startsWith("en");
+      const marker = L.marker(item.pos, {
         pane: "ehubCampusUnderlay",
         interactive: false,
         keyboard: false,
         icon: L.divIcon({
           className: "ehub-map-label",
           iconSize: null,
-          html: item.text,
+          html: isEn ? item.en : item.vi,
         }),
       }).addTo(map);
+      return { marker: marker, spec: item };
     });
+
+    function syncUnderlayLabels() {
+      const isEn = (document.documentElement.lang || "vi").toLowerCase().startsWith("en");
+      underlayLabels.forEach(function (entry) {
+        const el = entry.marker.getElement();
+        if (el) el.textContent = isEn ? entry.spec.en : entry.spec.vi;
+      });
+    }
+    document.addEventListener("ehub:langchange", syncUnderlayLabels);
 
     // Đồng bộ màu nền vector khi đổi Sáng/Tối
     if (typeof MutationObserver !== "undefined") {
@@ -310,13 +347,98 @@
         metroLayers.forEach(function (l) { l.setStyle({ color: next.metro }); });
       });
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-      map.on("unload", function () { themeObserver.disconnect(); });
+      map.on("unload", function () {
+        themeObserver.disconnect();
+        document.removeEventListener("ehub:langchange", syncUnderlayLabels);
+      });
+    } else {
+      map.on("unload", function () {
+        document.removeEventListener("ehub:langchange", syncUnderlayLabels);
+      });
     }
+  }
+
+  function injectControlStyles() {
+    if (document.getElementById("ehub-map-mode-style")) return;
+    const style = document.createElement("style");
+    style.id = "ehub-map-mode-style";
+    style.textContent = [
+      ".ehub-map-mode-ctrl{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--color-surface,#ffffff);border:1px solid var(--color-border,#cbd5e1);box-shadow:0 2px 8px rgba(15,23,42,.18);backdrop-filter:blur(6px)}",
+      ".ehub-map-mode-btn{border:0;background:transparent;color:var(--color-text,#1e293b);font:600 11px/1.2 'Be Vietnam Pro',system-ui,sans-serif;padding:5px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background-color .15s,color .15s}",
+      ".ehub-map-mode-btn:hover{background:rgba(148,163,184,.18)}",
+      ".ehub-map-mode-btn.is-active{background:var(--color-primary,#2563eb);color:#ffffff}",
+    ].join("");
+    document.head.appendChild(style);
+  }
+
+  function fetchStreetRoute(start, end, profile) {
+    if (!Array.isArray(start) || !Array.isArray(end) || start.length < 2 || end.length < 2) {
+      return Promise.resolve(null);
+    }
+    const allowed = { foot: "foot", bike: "bike", driving: "driving" };
+    const osrmProfile = allowed[profile] || "foot";
+    const lat1 = Number(start[0]);
+    const lng1 = Number(start[1]);
+    const lat2 = Number(end[0]);
+    const lng2 = Number(end[1]);
+    if ([lat1, lng1, lat2, lng2].some(function (n) { return !isFinite(n); })) {
+      return Promise.resolve(null);
+    }
+
+    const key = [
+      osrmProfile,
+      lat1.toFixed(5) + "," + lng1.toFixed(5),
+      lat2.toFixed(5) + "," + lng2.toFixed(5),
+    ].join(":");
+    if (routeCache.has(key)) {
+      return Promise.resolve(routeCache.get(key));
+    }
+
+    const url =
+      "https://router.project-osrm.org/route/v1/" +
+      osrmProfile +
+      "/" +
+      lng1 +
+      "," +
+      lat1 +
+      ";" +
+      lng2 +
+      "," +
+      lat2 +
+      "?overview=full&geometries=geojson";
+
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(function () { controller.abort(); }, 2500) : null;
+
+    return fetch(url, controller ? { signal: controller.signal } : undefined)
+      .then(function (res) {
+        if (!res || !res.ok) return null;
+        return res.json();
+      })
+      .then(function (data) {
+        const raw =
+          data &&
+          data.routes &&
+          data.routes[0] &&
+          data.routes[0].geometry &&
+          data.routes[0].geometry.coordinates;
+        if (!Array.isArray(raw) || raw.length < 2) return null;
+        const coords = raw.map(function (pt) { return [pt[1], pt[0]]; });
+        routeCache.set(key, coords);
+        return coords;
+      })
+      .catch(function () {
+        return null;
+      })
+      .finally(function () {
+        if (timer) clearTimeout(timer);
+      });
   }
 
   function attachBaseLayer(map) {
     if (!map || !window.L) return;
 
+    injectControlStyles();
     addCampusUnderlay(map);
 
     let savedIdx = 0;
@@ -327,15 +449,56 @@
       }
     } catch (e) {}
 
+    let currentMode = "street";
+    try {
+      const savedMode = localStorage.getItem(MODE_KEY);
+      if (savedMode === "street" || savedMode === "satellite") {
+        currentMode = savedMode;
+      }
+    } catch (e) {}
+
     let activeLayer = null;
+    let satelliteLayers = [];
     let watchdog = null;
     let recoveryTimer = null;
     let exhausted = false;
     let tileLoadedCount = 0;
     let unloaded = false;
+    let streetBtn = null;
+    let satBtn = null;
+
+    function clearStreetLayer() {
+      clearTimeout(watchdog);
+      clearTimeout(recoveryTimer);
+      if (activeLayer) {
+        map.removeLayer(activeLayer);
+        activeLayer = null;
+      }
+    }
+
+    function clearSatelliteLayers() {
+      satelliteLayers.forEach(function (layer) {
+        if (map.hasLayer(layer)) map.removeLayer(layer);
+      });
+      satelliteLayers = [];
+    }
+
+    function syncModeButtons() {
+      const isEn = (document.documentElement.lang || "vi").toLowerCase().startsWith("en");
+      if (streetBtn) {
+        streetBtn.textContent = isEn ? "Map" : "Bản đồ";
+        streetBtn.classList.toggle("is-active", currentMode === "street");
+        streetBtn.setAttribute("aria-pressed", String(currentMode === "street"));
+      }
+      if (satBtn) {
+        satBtn.textContent = isEn ? "Satellite" : "Vệ tinh";
+        satBtn.classList.toggle("is-active", currentMode === "satellite");
+        satBtn.setAttribute("aria-pressed", String(currentMode === "satellite"));
+      }
+    }
 
     function tryProvider(startIdx, attemptCount) {
-      if (unloaded) return;
+      if (unloaded || currentMode !== "street") return;
 
       clearTimeout(watchdog);
       clearTimeout(recoveryTimer);
@@ -348,7 +511,7 @@
         exhausted = true;
         if (navigator.onLine !== false) {
           recoveryTimer = setTimeout(function () {
-            if (!unloaded && exhausted) tryProvider(0, 0);
+            if (!unloaded && exhausted && currentMode === "street") tryProvider(0, 0);
           }, 20000);
         }
         return;
@@ -377,7 +540,7 @@
       let switched = false;
 
       function failover() {
-        if (unloaded || switched || activeLayer !== layer) return;
+        if (unloaded || switched || activeLayer !== layer || currentMode !== "street") return;
         switched = true;
         clearTimeout(watchdog);
         tryProvider(startIdx, attemptCount + 1);
@@ -393,7 +556,7 @@
       });
 
       layer.on("tileerror", function (ev) {
-        if (unloaded || switched || activeLayer !== layer) return;
+        if (unloaded || switched || activeLayer !== layer || currentMode !== "street") return;
         const img = ev && ev.tile;
         if (loaded > 0 && img && img.src) {
           const tries = Number(img.dataset.ehubRetry || 0);
@@ -402,7 +565,7 @@
             const delay = tries === 0 ? 600 : 1800;
             const cleanSrc = img.src.replace(/([?&])ehub_r=\d+/g, "").replace(/[?&]$/, "");
             setTimeout(function () {
-              if (!unloaded && activeLayer === layer) {
+              if (!unloaded && activeLayer === layer && currentMode === "street") {
                 img.src = cleanSrc + (cleanSrc.indexOf("?") >= 0 ? "&" : "?") + "ehub_r=" + (tries + 1);
               }
             }, delay);
@@ -416,13 +579,69 @@
       });
 
       watchdog = setTimeout(function () {
-        if (!unloaded && activeLayer === layer && loaded === 0) failover();
-      }, 3500);
+        if (!unloaded && activeLayer === layer && loaded === 0 && currentMode === "street") failover();
+      }, 5500);
 
       layer.addTo(map);
     }
 
-    tryProvider(savedIdx, 0);
+    function applyMode(nextMode) {
+      if (unloaded) return;
+      currentMode = nextMode === "satellite" ? "satellite" : "street";
+      try {
+        localStorage.setItem(MODE_KEY, currentMode);
+      } catch (e) {}
+
+      if (currentMode === "satellite") {
+        clearStreetLayer();
+        clearSatelliteLayers();
+        SATELLITE_LAYERS.forEach(function (spec) {
+          const layer = L.tileLayer(
+            spec.url,
+            Object.assign({}, spec.options, {
+              keepBuffer: 4,
+              updateWhenIdle: false,
+              updateWhenZooming: false,
+            })
+          ).addTo(map);
+          satelliteLayers.push(layer);
+        });
+      } else {
+        clearSatelliteLayers();
+        tryProvider(savedIdx, 0);
+      }
+      syncModeButtons();
+    }
+
+    const ModeControl = L.Control.extend({
+      options: { position: "bottomright" },
+      onAdd: function () {
+        const container = L.DomUtil.create("div", "ehub-map-mode-ctrl");
+        container.setAttribute("role", "group");
+        container.setAttribute("aria-label", "Map layer switcher");
+
+        streetBtn = L.DomUtil.create("button", "ehub-map-mode-btn", container);
+        streetBtn.type = "button";
+        streetBtn.addEventListener("click", function () {
+          if (currentMode !== "street") applyMode("street");
+        });
+
+        satBtn = L.DomUtil.create("button", "ehub-map-mode-btn", container);
+        satBtn.type = "button";
+        satBtn.addEventListener("click", function () {
+          if (currentMode !== "satellite") applyMode("satellite");
+        });
+
+        L.DomEvent.disableClickPropagation(container);
+        L.DomEvent.disableScrollPropagation(container);
+        syncModeButtons();
+        return container;
+      },
+    });
+    const modeControl = new ModeControl();
+    modeControl.addTo(map);
+
+    applyMode(currentMode);
 
     function refreshSize() {
       if (unloaded || !map || !map._container) return;
@@ -438,7 +657,7 @@
     }
 
     function onOnline() {
-      if (!unloaded && (exhausted || tileLoadedCount === 0)) {
+      if (!unloaded && currentMode === "street" && (exhausted || tileLoadedCount === 0)) {
         tryProvider(0, 0);
       }
     }
@@ -453,24 +672,31 @@
     window.addEventListener("resize", refreshSize);
     window.addEventListener("load", refreshSize);
     window.addEventListener("online", onOnline);
+    document.addEventListener("ehub:langchange", syncModeButtons);
 
     map.on("unload", function () {
       unloaded = true;
-      clearTimeout(watchdog);
-      clearTimeout(recoveryTimer);
+      clearStreetLayer();
+      clearSatelliteLayers();
+      try {
+        map.removeControl(modeControl);
+      } catch (e) {}
       if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener("ehub:viewchange", onViewChange);
       window.removeEventListener("resize", refreshSize);
       window.removeEventListener("load", refreshSize);
       window.removeEventListener("online", onOnline);
+      document.removeEventListener("ehub:langchange", syncModeButtons);
     });
   }
 
   window.EHubMap = {
     TILE_PROVIDERS: TILE_PROVIDERS,
+    SATELLITE_LAYERS: SATELLITE_LAYERS,
     onReady: onReady,
     addCampusUnderlay: addCampusUnderlay,
     attachBaseLayer: attachBaseLayer,
+    fetchStreetRoute: fetchStreetRoute,
     _notifyReady: _notifyReady,
     _loadFallbackLeaflet: _loadFallbackLeaflet,
   };

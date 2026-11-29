@@ -15,6 +15,8 @@
 {% endif %}
 {% if resolved %}
   <div class="alert-x success"><i class="bi bi-check-circle me-2"></i><span data-i18n="alerts.resolvedSuccess">Đã đánh dấu xử lý cảnh báo thành công.</span></div>
+{% elif cancelled %}
+  <div class="alert-x danger"><i class="bi bi-x-circle me-2"></i><span data-i18n="alerts.cancelledSuccess">Đã hủy / hoàn tác trạng thái cảnh báo.</span></div>
 {% endif %}
 
 <div class="alerts-grid">
@@ -34,9 +36,11 @@
           <tr class="alert-row-selectable {{ 'is-selected' if selectedAlert and selectedAlert.id == a.id }}"
               onclick="window.location.href='{{ url_for('operator.alerts', alertId=a.id) }}'">
             <td>
-              <div class="fw-semibold">{{ a.hubName }}</div>
+              <div class="fw-semibold" data-i18n="hubName.{{ a.hubId }}">{{ a.hubName }}</div>
               {% if a.status == 'RESOLVED' %}
                 <span class="chip-x chip-soft-success mt-1" data-i18n="alerts.statusResolved">Resolved</span>
+              {% elif a.status == 'CANCELLED' %}
+                <span class="chip-x chip-soft-danger mt-1" data-i18n="enum.status.CANCELLED">Cancelled</span>
               {% endif %}
             </td>
             <td><span data-i18n="alertType.{{ a.utilizationType }}">{{ a.utilizationType }}</span>: {{ a.utilization }}%</td>
@@ -67,7 +71,7 @@
       <div class="row g-3">
         <div class="col-6">
           <div class="detail-field-label" data-i18n="table.hub">Hub</div>
-          <div class="detail-field-value">{{ selectedAlert.hubName }}</div>
+          <div class="detail-field-value" data-i18n="hubName.{{ selectedAlert.hubId }}">{{ selectedAlert.hubName }}</div>
         </div>
         <div class="col-6">
           <div class="detail-field-label" data-i18n="alerts.utilizationType">Loại tài nguyên</div>
@@ -83,7 +87,7 @@
         </div>
         <div class="col-12">
           <div class="detail-field-label" data-i18n="alerts.location">Vị trí</div>
-          <div class="detail-field-value">{{ selectedAlert.location }}</div>
+          <div class="detail-field-value" data-i18n="alertLoc.{{ selectedAlert.id }}">{{ selectedAlert.location }}</div>
         </div>
         <div class="col-12">
           <div class="detail-field-label" data-i18n="alerts.expectedCause">Nguyên nhân dự kiến:</div>
@@ -93,14 +97,22 @@
 
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
         <a class="btn-outline-x" href="{{ url_for('operator.dispatch', destHubId=selectedAlert.hubId) }}" data-i18n="alerts.goToDispatch">Điều phối xe</a>
-        {% if selectedAlert.status != 'RESOLVED' %}
+        <div class="d-flex flex-wrap align-items-center gap-2">
           <form method="post" action="{{ url_for('operator.alerts') }}">
             <input type="hidden" name="alertId" value="{{ selectedAlert.id }}">
-            <button type="submit" class="btn-primary-x" data-i18n="alerts.resolveBtn">Xử lý xong</button>
+            <input type="hidden" name="action" value="cancel">
+            <button type="submit" class="btn btn-outline-danger" data-i18n="alerts.cancelBtn">Hủy</button>
           </form>
-        {% else %}
-          <span class="chip-x chip-soft-success" data-i18n="alerts.statusResolved">Resolved</span>
-        {% endif %}
+          {% if selectedAlert.status != 'RESOLVED' %}
+            <form method="post" action="{{ url_for('operator.alerts') }}">
+              <input type="hidden" name="alertId" value="{{ selectedAlert.id }}">
+              <input type="hidden" name="action" value="resolve">
+              <button type="submit" class="btn-primary-x" data-i18n="alerts.resolveBtn">Xử lý xong</button>
+            </form>
+          {% else %}
+            <span class="chip-x chip-soft-success" data-i18n="alerts.statusResolved">Resolved</span>
+          {% endif %}
+        </div>
       </div>
     {% else %}
       <p class="text-muted-2 small m-0" data-i18n="alerts.selectPrompt">Chọn một cảnh báo để xem chi tiết.</p>

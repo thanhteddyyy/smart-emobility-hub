@@ -15,7 +15,7 @@
 <div class="mb-4">
   <h2 class="h4 fw-bold mb-3" style="color: var(--color-text);" data-i18n="returned.statusTitle">Trả xe thành công</h2>
   {% if vehicle and hub %}
-  <p class="small mb-1" style="color: var(--color-muted);">{{ vehicle.id }} • {{ hub.name }}</p>
+  <p class="small mb-1" style="color: var(--color-muted);">{{ vehicle.id }} • <span data-i18n="hubName.{{ hub.id }}">{{ hub.name }}</span></p>
   {% endif %}
   <p class="small mb-3" style="color: var(--color-muted);" data-i18n="returned.endedText">Phiên thuê xe của bạn đã kết thúc.</p>
   {% if vehicle %}

@@ -8,7 +8,7 @@
       <label for="hubId" class="form-label fw-semibold small" data-i18n="schedule.selectHub">Chọn Hub</label>
       <select id="hubId" class="form-select" onchange="loadSavedSchedule()">
         {% for h in hubs %}
-        <option value="{{ h.id }}">{{ h.id }} — {{ h.name }}</option>
+        <option value="{{ h.id }}" data-i18n="hubCombo.{{ h.id }}">{{ h.id }} — {{ h.name }}</option>
         {% endfor %}
       </select>
     </div>
@@ -17,10 +17,6 @@
       <button type="button" class="btn-primary-x" onclick="generateSchedule()">
         <i class="bi bi-magic"></i>
         <span data-i18n="schedule.generateBtn">Tạo lịch tự động</span>
-      </button>
-      <button type="button" class="btn-outline-x" onclick="validateCurrentSchedule()" id="validateButton" disabled>
-        <i class="bi bi-check2-circle"></i>
-        <span data-i18n="schedule.validateBtn">Kiểm tra hợp lệ</span>
       </button>
     </div>
   </div>
@@ -57,15 +53,16 @@
           </th>
           <th data-i18n="schedule.colVehicle">Xe</th>
           <th data-i18n="schedule.colPort">Cổng sạc</th>
-          <th data-i18n="schedule.colSlot">Khung giờ</th>
+          <th data-i18n="schedule.colSlot">Khung giờ (4h)</th>
           <th data-i18n="dispatch.colBattery">Pin (%)</th>
+          <th data-i18n="schedule.colPriority">Ưu tiên</th>
           <th data-i18n="table.status">Trạng thái</th>
           <th data-i18n="incidents.colActions">Thao tác</th>
         </tr>
       </thead>
       <tbody id="scheduleBody">
         <tr>
-          <td colspan="7" class="text-center text-muted-2 py-4" data-i18n="schedule.empty">
+          <td colspan="8" class="text-center text-muted-2 py-4" data-i18n="schedule.empty">
             Chưa có lịch sạc — chọn Hub và bấm "Tạo lịch tự động".
           </td>
         </tr>
@@ -74,26 +71,6 @@
   </div>
 
   <div id="message" class="mt-3"></div>
-  <datalist id="scheduleSlotOptions">
-    <option value="06:00-07:00"></option>
-    <option value="07:00-08:00"></option>
-    <option value="08:00-09:00"></option>
-    <option value="09:00-10:00"></option>
-    <option value="10:00-11:00"></option>
-    <option value="11:00-12:00"></option>
-    <option value="13:00-14:00"></option>
-    <option value="14:00-15:00"></option>
-    <option value="15:00-16:00"></option>
-    <option value="16:00-17:00"></option>
-    <option value="17:00-18:00"></option>
-    <option value="18:00-19:00"></option>
-    <option value="19:00-20:00"></option>
-    <option value="20:00-21:00"></option>
-    <option value="SLOT-1"></option>
-    <option value="SLOT-2"></option>
-    <option value="SLOT-3"></option>
-    <option value="SLOT-4"></option>
-  </datalist>
 </section>
 {% endblock %}
 {% block scripts %}
@@ -112,30 +89,38 @@ function isEnglish() {
   return lang === "en";
 }
 
+const FOUR_HOUR_SLOTS = [
+  "08:00-12:00",
+  "12:00-16:00",
+  "16:00-20:00",
+  "20:00-24:00",
+  "00:00-04:00",
+  "04:00-08:00",
+];
+
 function updateToolbarButtons() {
+  const totalCount = currentSchedule.length;
+  const selectedCount = currentSchedule.filter(item => selectedIds.has(item.id)).length;
   const pendingItems = currentSchedule.filter(item => item.status !== "APPROVED");
-  const selectedPendingCount = pendingItems.filter(item => selectedIds.has(item.id)).length;
 
-  document.getElementById("validateButton").disabled = currentSchedule.length === 0;
   document.getElementById("approveButton").disabled = pendingItems.length === 0;
-  document.getElementById("approveSelectedButton").disabled = selectedPendingCount === 0;
-  document.getElementById("discardSelectedButton").disabled = selectedPendingCount === 0;
+  document.getElementById("approveSelectedButton").disabled = selectedCount === 0;
+  document.getElementById("discardSelectedButton").disabled = selectedCount === 0;
 
-  const countSuffix = selectedPendingCount > 0 ? ` (${selectedPendingCount})` : "";
+  const countSuffix = selectedCount > 0 ? ` (${selectedCount})` : "";
   document.getElementById("selectedApproveCount").textContent = countSuffix;
   document.getElementById("selectedDiscardCount").textContent = countSuffix;
 
   const selectAllEl = document.getElementById("selectAllSchedule");
   if (selectAllEl) {
-    selectAllEl.disabled = pendingItems.length === 0;
-    selectAllEl.checked = pendingItems.length > 0 && selectedPendingCount === pendingItems.length;
-    selectAllEl.indeterminate = selectedPendingCount > 0 && selectedPendingCount < pendingItems.length;
+    selectAllEl.disabled = totalCount === 0;
+    selectAllEl.checked = totalCount > 0 && selectedCount === totalCount;
+    selectAllEl.indeterminate = selectedCount > 0 && selectedCount < totalCount;
   }
 }
 
 function toggleSelectAll(checked) {
   currentSchedule.forEach(item => {
-    if (item.status === "APPROVED") return;
     if (checked) selectedIds.add(item.id);
     else selectedIds.delete(item.id);
   });
@@ -176,6 +161,26 @@ function buildPortSelectHtml(item) {
     return `<option value="${escapeHTML(portId)}" ${selected}>${escapeHTML(portId)}</option>`;
   }).join("");
   return `<select class="form-select form-select-sm" onchange="updateLocalField('${escapeHTML(item.id)}', 'portId', this.value, true)">${options}</select>`;
+}
+
+function buildSlotSelectHtml(item) {
+  const slots = new Set(FOUR_HOUR_SLOTS);
+  if (item.timeSlot) slots.add(item.timeSlot);
+  const options = Array.from(slots).map(slotVal => {
+    const selected = slotVal === item.timeSlot ? "selected" : "";
+    return `<option value="${escapeHTML(slotVal)}" ${selected}>${escapeHTML(slotVal)}</option>`;
+  }).join("");
+  return `<select class="form-select form-select-sm" onchange="updateLocalField('${escapeHTML(item.id)}', 'timeSlot', this.value, false)">${options}</select>`;
+}
+
+function buildPrioritySelectHtml(item) {
+  const cur = item.priority || (Number(item.batteryLevel) < 25 ? "HIGH" : Number(item.batteryLevel) < 55 ? "MEDIUM" : "LOW");
+  const opts = ["HIGH", "MEDIUM", "LOW"].map(p => {
+    const label = tr("priority." + p.toLowerCase(), p);
+    return `<option value="${p}" ${cur === p ? "selected" : ""}>${escapeHTML(label)}</option>`;
+  }).join("");
+  const cls = cur === "HIGH" ? "text-danger" : cur === "MEDIUM" ? "text-warning" : "text-success";
+  return `<select class="form-select form-select-sm w-auto fw-semibold ${cls}" onchange="updateLocalField('${escapeHTML(item.id)}', 'priority', this.value, false)">${opts}</select>`;
 }
 
 function updateLocalField(id, field, value, shouldRenderRow) {
@@ -265,7 +270,7 @@ function renderSchedule() {
   tbody.innerHTML = "";
 
   if (currentSchedule.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted-2 py-4" data-i18n="schedule.empty">${escapeHTML(tr("schedule.empty", isEnglish() ? "No schedule items." : "Chưa có lịch sạc — chọn Hub và bấm \"Tạo lịch tự động\"."))}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted-2 py-4" data-i18n="schedule.empty">${escapeHTML(tr("schedule.empty", isEnglish() ? "No schedule items." : "Chưa có lịch sạc — chọn Hub và bấm \"Tạo lịch tự động\"."))}</td></tr>`;
     updateToolbarButtons();
     return;
   }
@@ -277,24 +282,20 @@ function renderSchedule() {
     const statusChip = isApproved ? "chip-soft-success" : "chip-soft-warning";
     const statusKey = "enum.status." + String(item.status || "");
     const statusText = tr(statusKey, item.status);
-    const isChecked = !isApproved && selectedIds.has(item.id);
+    const isChecked = selectedIds.has(item.id);
 
     row.innerHTML = `
       <td>
         <input type="checkbox" class="form-check-input" data-schedule-check="${escapeHTML(item.id)}"
-               ${isChecked ? "checked" : ""} ${isApproved ? "disabled" : ""}
+               ${isChecked ? "checked" : ""}
                onchange="toggleScheduleRow('${escapeHTML(item.id)}', this.checked)"
                aria-label="Select ${escapeHTML(item.vehicleId || item.id)}">
       </td>
       <td class="fw-semibold">${escapeHTML(item.vehicleId || "N/A")}</td>
       <td>${buildPortSelectHtml(item)}</td>
-      <td>
-        <input class="form-control form-control-sm" list="scheduleSlotOptions"
-               value="${escapeHTML(item.timeSlot)}"
-               oninput="updateLocalField('${escapeHTML(item.id)}', 'timeSlot', this.value, false)"
-               onchange="updateLocalField('${escapeHTML(item.id)}', 'timeSlot', this.value, false)">
-      </td>
+      <td>${buildSlotSelectHtml(item)}</td>
       <td>${Number(item.batteryLevel)}%</td>
+      <td>${buildPrioritySelectHtml(item)}</td>
       <td><span class="chip-x ${statusChip}" data-schedule-status data-i18n="${escapeHTML(statusKey)}">${escapeHTML(statusText)}</span></td>
       <td data-schedule-actions>${buildActionButtonsHtml(item)}</td>
     `;
@@ -417,7 +418,7 @@ async function discardScheduleItem(id) {
 }
 
 function approveSelectedSchedule() {
-  const selectedItems = currentSchedule.filter(item => item.status !== "APPROVED" && selectedIds.has(item.id));
+  const selectedItems = currentSchedule.filter(item => selectedIds.has(item.id));
   if (!selectedItems.length) return;
   approveSubset(
     selectedItems,
@@ -427,7 +428,7 @@ function approveSelectedSchedule() {
 }
 
 async function discardSelectedSchedule() {
-  const selectedItems = currentSchedule.filter(item => item.status !== "APPROVED" && selectedIds.has(item.id));
+  const selectedItems = currentSchedule.filter(item => selectedIds.has(item.id));
   if (!selectedItems.length) return;
   const discardSet = new Set(selectedItems.map(item => item.id));
   for (const id of discardSet) {

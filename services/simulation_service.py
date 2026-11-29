@@ -4,7 +4,11 @@ DEMO BẮT BUỘC – cô lập dữ liệu (NFR07): mô phỏng CHỈ được 
 `db.snapshot()`, tuyệt đối không sửa db.HUBS / db.VEHICLES thật.
 Cách chứng minh: chạy mô phỏng xong, số liệu dashboard UC8 không đổi.
 """
+import json
+from datetime import datetime
+
 from data import mock_data as db
+from services import audit_service, notification_service
 from services.errors import INVALID_PARAMETERS, ServiceError
 
 _REPORTS = {}
@@ -233,3 +237,68 @@ def applyRecommendation(reportId=None):
         "destHubId": report["destHubId"],
         "recommendedCount": report["recommendedCount"],
     }
+
+
+def listSavedReports():
+    """Đọc danh sách báo cáo What-if đã lưu từ data/whatif_reports.json."""
+    if not db.WHATIF_PATH.exists():
+        return []
+    try:
+        data = json.loads(db.WHATIF_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def saveReportToFile(operatorId, reportData):
+    """Lưu một báo cáo What-if vào file riêng data/whatif_reports.json."""
+    if not isinstance(reportData, dict) or "maxVehicleDeficit" not in reportData:
+        raise ServiceError(INVALID_PARAMETERS, "Dữ liệu báo cáo What-if không hợp lệ.")
+
+    reports = listSavedReports()
+    now = datetime.now().isoformat(timespec="seconds")
+    savedEntry = {
+        "savedId": f"WIF-{len(reports) + 1:03d}",
+        "reportId": reportData.get("reportId") or f"SIM-{len(reports) + 1:03d}",
+        "savedBy": operatorId,
+        "savedAt": now,
+        "params": reportData.get("params") or {},
+        "peakShortageTime": reportData.get("peakShortageTime", ""),
+        "maxVehicleDeficit": reportData.get("maxVehicleDeficit", 0),
+        "recommendedCount": reportData.get("recommendedCount", 0),
+        "sourceHubId": reportData.get("sourceHubId", ""),
+        "sourceHubName": reportData.get("sourceHubName", ""),
+        "destHubId": reportData.get("destHubId", ""),
+        "destHubName": reportData.get("destHubName", ""),
+        "recommendationText": reportData.get("recommendationText", ""),
+        "hours": reportData.get("hours") or [],
+        "availableSeries": reportData.get("availableSeries") or [],
+        "demandSeries": reportData.get("demandSeries") or [],
+    }
+    reports.append(savedEntry)
+    db._writeJsonAtomic(db.WHATIF_PATH, reports)
+
+    enSrc = notification_service.hubNameEn(savedEntry.get("sourceHubId"), savedEntry["sourceHubName"])
+    enDst = notification_service.hubNameEn(savedEntry.get("destHubId"), savedEntry["destHubName"])
+    notification_service.notifyOperators(
+        f"Đã lưu báo cáo What-if {savedEntry['savedId']}",
+        f"Lưu vào data/whatif_reports.json ({savedEntry['sourceHubName']} -> {savedEntry['destHubName']}).",
+        notifType="SIMULATION",
+        details={
+            "Mã lưu": savedEntry["savedId"],
+            "File": "data/whatif_reports.json",
+            "Chênh lệch xe": savedEntry["maxVehicleDeficit"],
+            "Khung cao điểm": savedEntry["peakShortageTime"],
+        },
+        titleEn=f"Saved What-if Report {savedEntry['savedId']}",
+        summaryEn=f"Saved to data/whatif_reports.json ({enSrc} -> {enDst}).",
+        detailsEn={
+            "Saved ID": savedEntry["savedId"],
+            "File": "data/whatif_reports.json",
+            "Vehicle Balance": savedEntry["maxVehicleDeficit"],
+            "Peak Time": savedEntry["peakShortageTime"],
+        },
+    )
+    audit_service.record(operatorId, "SAVE_WHATIF_REPORT", savedEntry["savedId"], "Saved to whatif_reports.json")
+    db.saveState()
+    return savedEntry

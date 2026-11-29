@@ -32,6 +32,7 @@
         {{ navItem(url_for('operator.simulation'), request.path.startswith('/operator/simulation'), 'graph-up', 'dash.simulation', 'Mô phỏng What-if') }}
         {{ navItem(url_for('operator.incidents'), request.path.startswith('/operator/incidents'), 'exclamation-triangle', 'dash.incidents', 'Xử lý sự cố') }}
         {{ navItem(url_for('operator.alerts'), request.path.startswith('/operator/alerts'), 'bell', 'dash.alerts', 'Cảnh báo') }}
+        {{ navItem(url_for('operator.requests'), request.path.startswith('/operator/requests'), 'chat-left-text', 'dash.requests', 'Yêu cầu sinh viên') }}
         {{ navItem(url_for('operator.schedule'), request.path.startswith('/operator/schedule'), 'calendar-check', 'dash.schedule', 'Lịch sạc') }}
       </nav>
     </div>
@@ -62,10 +63,7 @@
       </div>
       <div class="dash-topbar-right">
         {% include "_switches.html" %}
-        <a class="dash-bell-link" href="{{ url_for('operator.alerts') }}" title="Cảnh báo" aria-label="Cảnh báo" data-i18n-title="tooltip.alerts">
-          <i class="bi bi-bell"></i>
-          <span class="notif-dot"></span>
-        </a>
+        {% include "_notifications_bell.html" %}
         <div class="avatar-initials avatar-sm" title="{{ displayName }}" aria-label="{{ displayName }}">{{ avatarInitial }}</div>
       </div>
     </header>

@@ -1,0 +1,103 @@
+{% extends "base_mobile.html" %}
+{% block content %}
+<div class="pt-1 mb-3 d-flex justify-content-between align-items-center gap-2">
+  <div>
+    <h1 class="h4 fw-bold mb-1" style="color: var(--color-text);" data-i18n="studentInbox.title">Hộp thư &amp; Yêu cầu</h1>
+    <p class="small mb-0" style="color: var(--color-muted);" data-i18n="studentInbox.subtitle">Nhận phản hồi từ hệ thống và gửi yêu cầu tới Đơn vị vận hành</p>
+  </div>
+  <button type="button" class="btn btn-sm btn-outline-x" onclick="window.EHubNotif && window.EHubNotif.markAllRead().then(() => location.reload())" data-i18n="notif.markAllRead">Đã đọc hết</button>
+</div>
+
+{% if sentSuccess %}
+<div class="note mb-3" style="background: var(--tv-soft); color: var(--tv-ink);" data-i18n="studentInbox.sentOk">Đã gửi yêu cầu tới Đơn vị vận hành. Bạn sẽ nhận thông báo khi có phản hồi.</div>
+{% elif error %}
+<div class="auth-error mb-3">{{ error.message }}</div>
+{% endif %}
+
+<section class="card-x p-3 mb-3">
+  <h2 class="h6 fw-bold mb-2"><span data-i18n="studentInbox.listTitle">Thông báo từ hệ thống</span> ({{ notifications | length }})</h2>
+  <div class="d-flex flex-column gap-2">
+    {% for n in notifications %}
+    <div class="p-2 rounded-3 border" style="background: {{ 'var(--tv-soft)' if not n.isRead else 'transparent' }}; border-color: var(--tv-line);">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div class="fw-semibold small">{{ '● ' if not n.isRead else '' }}<span data-lang-vi="{{ n.title }}" data-lang-en="{{ n.titleEn or n.title }}">{{ n.title }}</span></div>
+        <small class="text-muted-2">{{ n.createdAt.replace('T', ' ')[:16] }}</small>
+      </div>
+      <div class="small mt-1" style="color: var(--color-muted);" data-lang-vi="{{ n.summary }}" data-lang-en="{{ n.summaryEn or n.summary }}">{{ n.summary }}</div>
+      <div class="mt-2 d-flex justify-content-end">
+        <button type="button" class="minor" data-open-notif='{{ n | tojson | forceescape }}' data-i18n="notif.seeDetail">Xem chi tiết</button>
+      </div>
+    </div>
+    {% else %}
+    <p class="small text-muted-2 mb-0" data-i18n="notif.empty">Chưa có thông báo mới.</p>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card-x p-3 mb-3">
+  <h2 class="h6 fw-bold mb-2" data-i18n="studentInbox.sendTitle">Gửi yêu cầu tới Đơn vị vận hành</h2>
+  <form method="post" action="{{ url_for('student.notifications') }}" class="d-flex flex-column gap-2">
+    <div class="row g-2">
+      <div class="col-6">
+        <label class="small fw-semibold mb-1" for="reqHubId" data-i18n="table.hub">Hub</label>
+        <select id="reqHubId" name="hubId" class="form-select form-select-sm">
+          <option value="" data-i18n="dispatch.allHubs">Tất cả Hub</option>
+          {% for h in hubs %}
+          <option value="{{ h.id }}" data-i18n="hubName.{{ h.id }}">{{ h.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6">
+        <label class="small fw-semibold mb-1" for="reqCat" data-i18n="studentInbox.category">Loại yêu cầu</label>
+        <select id="reqCat" name="category" class="form-select form-select-sm">
+          <option value="SUPPORT" data-i18n="reqCat.SUPPORT">Hỗ trợ chung</option>
+          <option value="VEHICLE" data-i18n="reqCat.VEHICLE">Phương tiện</option>
+          <option value="CHARGING" data-i18n="reqCat.CHARGING">Cổng sạc</option>
+          <option value="PARKING" data-i18n="reqCat.PARKING">Bãi đỗ</option>
+        </select>
+      </div>
+    </div>
+    <div>
+      <label class="small fw-semibold mb-1" for="reqMessage" data-i18n="studentInbox.message">Nội dung</label>
+      <textarea id="reqMessage" name="message" rows="2" class="form-control form-control-sm" required
+                placeholder="Mô tả vấn đề hoặc yêu cầu của bạn..." data-i18n-placeholder="studentInbox.messagePlaceholder"></textarea>
+    </div>
+    <button type="submit" class="primary mt-1" data-i18n="studentInbox.sendBtn">Gửi yêu cầu</button>
+  </form>
+</section>
+
+<section class="card-x p-3">
+  <h2 class="h6 fw-bold mb-2"><span data-i18n="studentInbox.myRequests">Yêu cầu đã gửi</span> ({{ myRequests | length }})</h2>
+  <div class="d-flex flex-column gap-2">
+    {% for r in myRequests %}
+    <div class="p-2 rounded-3 border" style="border-color: var(--tv-line);">
+      <div class="d-flex justify-content-between align-items-center gap-2">
+        <span class="fw-semibold small">{{ r.id }} · <span data-i18n="hubName.{{ r.hubId or 'ALL' }}">{{ r.hubName }}</span></span>
+        <span class="pill" data-i18n="enum.status.{{ r.status }}">{{ r.status }}</span>
+      </div>
+      <div class="small mt-1" data-lang-vi="{{ r.message }}" data-lang-en="{{ r.messageEn or r.message }}">{{ r.message }}</div>
+      {% if r.operatorReply %}
+      <div class="small mt-2 p-2 rounded-2" style="background: var(--tv-soft);">
+        <strong data-i18n="studentInbox.replyPrefix">Phản hồi:</strong>
+        <span data-lang-vi="{{ r.operatorReply }}" data-lang-en="{{ r.operatorReplyEn or r.operatorReply }}">{{ r.operatorReply }}</span>
+      </div>
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="small text-muted-2 mb-0" data-i18n="studentInbox.noRequests">Bạn chưa gửi yêu cầu nào.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("click", function (ev) {
+  const btn = ev.target.closest("[data-open-notif]");
+  if (!btn || !window.EHubNotif) return;
+  try {
+    const item = JSON.parse(btn.dataset.openNotif);
+    window.EHubNotif.openDetail(item);
+  } catch (e) {}
+});
+</script>
+{% endblock %}

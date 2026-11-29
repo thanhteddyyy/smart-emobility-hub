@@ -12973,6 +12973,7 @@
  "users": [
   {
    "id": "2413148",
+   "username": "student",
    "name": "Sinh viên Demo",
    "email": "student@hcmut.edu.vn",
    "password": "123456",
@@ -12980,6 +12981,7 @@
   },
   {
    "id": "OP001",
+   "username": "operator",
    "name": "Thành",
    "email": "operator@ehub.vn",
    "password": "123456",
@@ -12987,10 +12989,211 @@
   },
   {
    "id": "G001",
+   "username": "guest",
    "name": "Khách",
    "email": "guest@gmail.com",
    "password": "123456",
    "role": "GUEST"
+  }
+ ],
+ "bookings": [
+  {
+   "id": "BK-0001",
+   "type": "VEHICLE",
+   "userId": "2413148",
+   "vehicleId": "EB-204",
+   "hubId": "H1",
+   "status": "COMPLETED",
+   "createdAt": "2026-11-28T07:30:00",
+   "startedAt": "2026-11-28T07:36:00",
+   "expiresAt": "2026-11-28T07:45:00"
+  },
+  {
+   "id": "BK-0002",
+   "type": "PARKING",
+   "userId": "2413148",
+   "hubId": "H4",
+   "spotId": "H4-P01",
+   "timeSlot": "2026-11-28T13:30",
+   "status": "COMPLETED",
+   "createdAt": "2026-11-28T13:10:00",
+   "expiresAt": "2026-11-28T13:25:00"
+  },
+  {
+   "id": "BK-0003",
+   "type": "VEHICLE",
+   "userId": "2413148",
+   "vehicleId": "EB-206",
+   "hubId": "H1",
+   "status": "COMPLETED",
+   "createdAt": "2026-11-28T16:05:00",
+   "startedAt": "2026-11-28T16:11:00",
+   "expiresAt": "2026-11-28T16:20:00"
+  }
+ ],
+ "chargingRegistrations": [
+  {
+   "id": "REG-0001",
+   "userId": "2413148",
+   "hubId": "H1",
+   "portId": "H1-C03",
+   "vehicleId": "EB-203",
+   "timeSlot": "08:00-12:00",
+   "batteryLevel": 15,
+   "priority": "HIGH",
+   "status": "APPROVED",
+   "createdAt": "2026-11-28T08:05:00"
+  },
+  {
+   "id": "REG-0002",
+   "userId": "2413148",
+   "hubId": "H1",
+   "portId": "H1-C04",
+   "vehicleId": "EB-251",
+   "timeSlot": "12:00-16:00",
+   "batteryLevel": 68,
+   "priority": "MEDIUM",
+   "status": "APPROVED",
+   "createdAt": "2026-11-28T12:10:00"
+  },
+  {
+   "id": "REG-0003",
+   "userId": "2413148",
+   "hubId": "H1",
+   "portId": "H1-C05",
+   "vehicleId": "EB-244",
+   "timeSlot": "16:00-20:00",
+   "batteryLevel": 99,
+   "priority": "LOW",
+   "status": "ACTIVE",
+   "createdAt": "2026-11-28T16:00:00"
+  }
+ ],
+ "dispatchOrders": [
+  {
+   "id": "DSP-001",
+   "operatorId": "OP001",
+   "sourceHubId": "H3",
+   "destHubId": "H1",
+   "vehicleIds": ["EB-207"],
+   "status": "COMPLETED",
+   "createdAt": "2026-11-28T08:20:00",
+   "completedAt": "2026-11-28T08:45:00"
+  },
+  {
+   "id": "DSP-002",
+   "operatorId": "OP001",
+   "sourceHubId": "H2",
+   "destHubId": "H4",
+   "vehicleIds": ["EB-208"],
+   "status": "PENDING",
+   "createdAt": "2026-11-28T17:15:00"
+  }
+ ],
+ "userRequests": [
+  {
+   "id": "REQ-001",
+   "userId": "2413148",
+   "userName": "Sinh viên Demo",
+   "userEmail": "student@hcmut.edu.vn",
+   "hubId": "H1",
+   "category": "CHARGING",
+   "message": "Cổng sạc H1-C02 đang báo lỗi không nhận phích cắm.",
+   "messageEn": "Charging port H1-C02 reports an error and does not accept plugs.",
+   "status": "OPEN",
+   "operatorReply": "",
+   "operatorReplyEn": "",
+   "createdAt": "2026-11-28T17:30:00"
+  },
+  {
+   "id": "REQ-002",
+   "userId": "2413148",
+   "userName": "Sinh viên Demo",
+   "userEmail": "student@hcmut.edu.vn",
+   "hubId": "H4",
+   "category": "PARKING",
+   "message": "Giờ tan học 17:00 tại Bách khoa CS2 hơi thiếu chỗ đỗ xe.",
+   "messageEn": "Parking spots are running low around 17:00 rush hour at HCMUT Campus 2.",
+   "status": "RESOLVED",
+   "operatorReply": "Đã bổ sung thêm điều phối luân chuyển xe từ BK CS2 sang Ga Metro.",
+   "operatorReplyEn": "Added extra vehicle rebalancing from HCMUT Campus 2 to VNU-HCM Metro Station.",
+   "repliedBy": "Thành",
+   "createdAt": "2026-11-28T16:40:00",
+   "repliedAt": "2026-11-28T17:00:00"
+  }
+ ],
+ "notifications": [
+  {
+   "id": "NTF-0001",
+   "audience": "STUDENT",
+   "targetUserId": "2413148",
+   "type": "BOOKING",
+   "title": "Hoàn tất chuyến đi EB-206",
+   "titleEn": "Trip completed for EB-206",
+   "summary": "Bạn đã trả xe EB-206 tại Ga Metro ĐHQG.",
+   "summaryEn": "You returned vehicle EB-206 at VNU-HCM Metro Station.",
+   "details": {
+    "Mã đặt xe": "BK-0003",
+    "Phương tiện": "EB-206",
+    "Trạm trả": "Ga Metro ĐHQG (H1)",
+    "Trạng thái": "COMPLETED"
+   },
+   "detailsEn": {
+    "Booking ID": "BK-0003",
+    "Vehicle": "EB-206",
+    "Return Hub": "VNU-HCM Metro Station (H1)",
+    "Status": "COMPLETED"
+   },
+   "isRead": false,
+   "createdAt": "2026-11-28T16:35:00"
+  },
+  {
+   "id": "NTF-0002",
+   "audience": "STUDENT",
+   "targetUserId": "2413148",
+   "type": "OPERATOR_REPLY",
+   "title": "Phản hồi yêu cầu #REQ-002",
+   "titleEn": "Reply to Request #REQ-002",
+   "summary": "Đã bổ sung thêm điều phối luân chuyển xe từ BK CS2 sang Ga Metro.",
+   "summaryEn": "Added extra vehicle rebalancing from HCMUT Campus 2 to VNU-HCM Metro Station.",
+   "details": {
+    "Mã yêu cầu": "REQ-002",
+    "Trạm": "ĐH Bách khoa CS2 (H4)",
+    "Người xử lý": "Thành",
+    "Nội dung phản hồi": "Đã bổ sung thêm điều phối luân chuyển xe từ BK CS2 sang Ga Metro."
+   },
+   "detailsEn": {
+    "Request ID": "REQ-002",
+    "Hub": "HCMUT Campus 2 (H4)",
+    "Handled by": "Thành",
+    "Reply": "Added extra vehicle rebalancing from HCMUT Campus 2 to VNU-HCM Metro Station."
+   },
+   "isRead": false,
+   "createdAt": "2026-11-28T17:00:00"
+  },
+  {
+   "id": "NTF-0003",
+   "audience": "OPERATOR",
+   "targetUserId": null,
+   "type": "USER_REQUEST",
+   "title": "Yêu cầu mới #REQ-001 từ Sinh viên Demo",
+   "titleEn": "New request #REQ-001 from Demo Student",
+   "summary": "Cổng sạc H1-C02 đang báo lỗi không nhận phích cắm.",
+   "summaryEn": "Charging port H1-C02 reports an error and does not accept plugs.",
+   "details": {
+    "Mã yêu cầu": "REQ-001",
+    "Sinh viên": "Sinh viên Demo (student@hcmut.edu.vn)",
+    "Trạm": "Ga Metro ĐHQG (H1)",
+    "Phân loại": "CHARGING"
+   },
+   "detailsEn": {
+    "Request ID": "REQ-001",
+    "Student": "Demo Student (student@hcmut.edu.vn)",
+    "Hub": "VNU-HCM Metro Station (H1)",
+    "Category": "CHARGING"
+   },
+   "isRead": false,
+   "createdAt": "2026-11-28T17:30:00"
   }
  ],
  "alerts": [

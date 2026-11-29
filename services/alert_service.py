@@ -1,7 +1,7 @@
 """UC9 – Theo dõi tài nguyên, UC10 – Xem cảnh báo quá tải (Submission 3, mục 2.7, 2.8)."""
 import config
 from data import mock_data as db
-from services import audit_service, monitor_service, status_service
+from services import audit_service, monitor_service, notification_service, status_service
 from services.errors import RESOURCE_NOT_FOUND, ServiceError
 
 _VEHICLE_STATUS_DISPLAY = {
@@ -10,6 +10,7 @@ _VEHICLE_STATUS_DISPLAY = {
     "IN_USE": "Occupied",
     "CHARGING": "Occupied",
     "MAINTENANCE": "Faulty",
+    "LOCKED": "Locked",
 }
 
 _PORT_STATUS_DISPLAY = {
@@ -22,6 +23,7 @@ _SPOT_STATUS_DISPLAY = {
     "FREE": "Available",
     "OCCUPIED": "Occupied",
     "RESERVED": "Occupied",
+    "MAINTENANCE": "Faulty",
 }
 
 
@@ -114,7 +116,7 @@ def evaluateHubLoad(includeSeeded=False):
                 item["severity"] = "SAFE"
             alerts.append(item)
 
-        statusOrder = {"ACTIVE": 0, "RESOLVED": 1}
+        statusOrder = {"ACTIVE": 0, "RESOLVED": 1, "CANCELLED": 2}
         dangerOrder = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
         alerts.sort(key=lambda a: (
             statusOrder.get(a.get("status", "ACTIVE"), 9),
@@ -167,5 +169,42 @@ def resolveAlert(operatorId, alertId):
         raise ServiceError(RESOURCE_NOT_FOUND, "Không tìm thấy cảnh báo.")
     with db.DATA_LOCK:
         alert["status"] = "RESOLVED"
+    hubName = alert.get("hubName", alert.get("hubId", ""))
+    enHub = notification_service.hubNameEn(alert.get("hubId"), hubName)
+    notification_service.notifyOperators(
+        f"Đã xử lý cảnh báo {alertId}",
+        f"{operatorId} đã đánh dấu hoàn tất cảnh báo tại {hubName}.",
+        notifType="STATUS_UPDATE",
+        details={"Mã cảnh báo": alertId, "Hub": hubName, "Người xử lý": operatorId},
+        titleEn=f"Resolved alert {alertId}",
+        summaryEn=f"{operatorId} marked alert at {enHub} as resolved.",
+        detailsEn={"Alert ID": alertId, "Hub": enHub, "Handled by": operatorId},
+    )
     audit_service.record(operatorId, "RESOLVE_ALERT", alertId, "Đã xử lý cảnh báo quá tải")
+    db.saveState()
+    return alert
+
+
+def cancelAlert(operatorId, alertId):
+    """Hủy cảnh báo đang mở hoặc hoàn tác cảnh báo đã xử lý về trạng thái ACTIVE."""
+    alert = db.findById(db.ALERTS, alertId)
+    if not alert:
+        raise ServiceError(RESOURCE_NOT_FOUND, "Không tìm thấy cảnh báo.")
+    with db.DATA_LOCK:
+        prevStatus = alert.get("status", "ACTIVE")
+        nextStatus = "ACTIVE" if prevStatus in ("RESOLVED", "CANCELLED") else "CANCELLED"
+        alert["status"] = nextStatus
+    hubName = alert.get("hubName", alert.get("hubId", ""))
+    enHub = notification_service.hubNameEn(alert.get("hubId"), hubName)
+    notification_service.notifyOperators(
+        f"Cập nhật cảnh báo {alertId}",
+        f"{operatorId} đã chuyển cảnh báo tại {hubName} sang {nextStatus}.",
+        notifType="STATUS_UPDATE",
+        details={"Mã cảnh báo": alertId, "Hub": hubName, "Trạng thái mới": nextStatus},
+        titleEn=f"Updated alert {alertId}",
+        summaryEn=f"{operatorId} set alert at {enHub} to {nextStatus}.",
+        detailsEn={"Alert ID": alertId, "Hub": enHub, "New Status": nextStatus},
+    )
+    audit_service.record(operatorId, "CANCEL_ALERT", alertId, f"{prevStatus} -> {nextStatus}")
+    db.saveState()
     return alert

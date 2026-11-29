@@ -18,7 +18,7 @@
         <h2 class="panel-title mb-1" data-i18n="resources.bannerTitle">Giám sát tài nguyên Hub</h2>
         <div class="small">
           <span class="text-muted-2" data-i18n="resources.selectedHub">Hub đang chọn:</span>
-          <strong class="ms-1">{{ data.hub.name }} ({{ data.hub.hubId }})</strong>
+          <strong class="ms-1"><span data-i18n="hubName.{{ data.hub.hubId }}">{{ data.hub.name }}</span> ({{ data.hub.hubId }})</strong>
         </div>
       </div>
     </div>
@@ -27,7 +27,7 @@
       <select id="hubSwitcher" class="form-select form-select-sm w-auto"
               onchange="window.location.href='/operator/resources/' + this.value;">
         {% for h in data.allHubs %}
-          <option value="{{ h.id }}" {{ 'selected' if h.id == data.hub.hubId }}>{{ h.name }} ({{ h.id }})</option>
+          <option value="{{ h.id }}" data-i18n="hubCombo.{{ h.id }}" {{ 'selected' if h.id == data.hub.hubId }}>{{ h.name }} ({{ h.id }})</option>
         {% endfor %}
       </select>
     </div>
@@ -95,6 +95,7 @@
             <th data-i18n="resources.colType">Loại</th>
             <th data-i18n="resources.colName">Tên / Mã</th>
             <th data-i18n="table.operatingStatus">Trạng thái hoạt động</th>
+            <th data-i18n="resources.colChangeStatus">Đổi trạng thái</th>
             <th data-i18n="table.timestamp">Thời gian</th>
           </tr>
         </thead>
@@ -104,16 +105,34 @@
             <td class="fw-semibold" data-i18n="enum.resourceType.{{ r.category }}">{{ r.typeLabel }}</td>
             <td>{{ r.name }}</td>
             <td>
-              <span class="chip-x {{ 'chip-solid-success' if r.displayStatus == 'Available' else 'chip-solid-danger' if r.displayStatus == 'Faulty' else 'chip-solid-warning' }}"
+              <span class="chip-x {{ 'chip-solid-success' if r.displayStatus == 'Available' else 'chip-solid-danger' if r.displayStatus in ('Faulty', 'Locked') else 'chip-solid-warning' }}"
                     data-rt="network.resources.{{ r.id }}.status"
                     data-rt-i18n-prefix="enum.status."
                     data-i18n="enum.status.{{ r.status }}">{{ r.status }}</span>
+            </td>
+            <td>
+              <select class="form-select form-select-sm w-auto"
+                      onchange="changeResourceStatus('{{ r.category }}', '{{ r.id }}', this)">
+                {% if r.category == 'VEHICLE' %}
+                  {% for st in ['AVAILABLE', 'MAINTENANCE', 'LOCKED', 'CHARGING'] %}
+                    <option value="{{ st }}" {{ 'selected' if r.status == st }} data-i18n="enum.status.{{ st }}">{{ st }}</option>
+                  {% endfor %}
+                {% elif r.category == 'CHARGING_PORT' %}
+                  {% for st in ['AVAILABLE', 'OUT_OF_ORDER', 'IN_USE'] %}
+                    <option value="{{ st }}" {{ 'selected' if r.status == st }} data-i18n="enum.status.{{ st }}">{{ st }}</option>
+                  {% endfor %}
+                {% else %}
+                  {% for st in ['FREE', 'OCCUPIED', 'MAINTENANCE'] %}
+                    <option value="{{ st }}" {{ 'selected' if r.status == st }} data-i18n="enum.status.{{ st }}">{{ st }}</option>
+                  {% endfor %}
+                {% endif %}
+              </select>
             </td>
             <td class="text-muted-2" data-rt="network.resources.{{ r.id }}.lastUpdatedAt">{{ r.lastUpdatedAt }}</td>
           </tr>
         {% else %}
           <tr>
-            <td colspan="4" class="text-center text-muted-2 py-4" data-i18n="resources.empty">Hub này chưa có tài nguyên.</td>
+            <td colspan="5" class="text-center text-muted-2 py-4" data-i18n="resources.empty">Hub này chưa có tài nguyên.</td>
           </tr>
         {% endfor %}
         </tbody>
@@ -176,6 +195,32 @@
       }
     });
   }
+
+  window.changeResourceStatus = async function (category, resourceId, selectEl) {
+    const nextStatus = selectEl.value;
+    try {
+      const res = await fetch("/api/operator/resources/" + encodeURIComponent(category) + "/" + encodeURIComponent(resourceId) + "/status", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus })
+      });
+      if (!res.ok) return;
+      const chip = selectEl.closest("tr")?.querySelector("[data-rt$='.status']");
+      if (chip) {
+        chip.className = "chip-x " + (
+          (nextStatus === "AVAILABLE" || nextStatus === "FREE")
+            ? "chip-solid-success"
+            : (nextStatus === "MAINTENANCE" || nextStatus === "OUT_OF_ORDER" || nextStatus === "LOCKED")
+              ? "chip-solid-danger"
+              : "chip-solid-warning"
+        );
+      }
+      if (refreshBtn) refreshBtn.click();
+      if (window.EHubNotif) window.EHubNotif.refresh();
+    } catch (err) {
+      console.warn("Change resource status failed:", err);
+    }
+  };
 })();
 </script>
 {% endblock %}

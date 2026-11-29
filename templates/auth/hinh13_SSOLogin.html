@@ -2,17 +2,65 @@
 {% block phoneClass %}auth-screen{% endblock %}
 {% block nav %}{% endblock %}
 {% block content %}
+{% set activeMode = authMode or 'login' %}
 {% if (error and error.code == 'SSO_UNAVAILABLE') or (request.method == 'GET' and request.args.get('ui') == 'H14') %}
   {% include "auth/hinh14_SSOUnavailable.html" %}
 {% elif error %}
-  <aside class="auth-error" role="alert"><span data-i18n="tv.{{error.code}}">{{error.message}}</span></aside>
+  <aside class="auth-error" role="alert"><span data-i18n="err.{{error.code}}">{{error.message}}</span></aside>
 {% endif %}
-<section class="signin"><span class="bike-icon">🚲</span><h1 data-i18n="login.welcome">Chào mừng trở lại</h1><p data-i18n="login.subtitle"></p>
-<form method="post"><label for="email" data-i18n="login.email">Email</label><input id="email" type="email" name="email" autocomplete="username" required value="{{request.form.get('email','')}}" placeholder="name@hcmut.edu.vn"><label for="password" data-i18n="login.password">Mật khẩu</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="primary" data-i18n="action.login">Đăng nhập</button></form>
-<div class="portal-switch">
-  <a href="{{ url_for('student.search') }}" data-i18n="auth.backToMap">← Tiếp tục xem bản đồ</a>
-  <a href="{{ url_for('auth.operatorLogin') }}" data-i18n="auth.goOperatorPortal">Cổng Đơn vị vận hành →</a>
-</div>
+<section class="signin">
+  <span class="bike-icon">🚲</span>
+  {% if activeMode == 'register' %}
+    <h1 data-i18n="register.title">Tạo tài khoản Sinh viên</h1>
+    <p data-i18n="register.subtitle">Sử dụng email trường đuôi @hcmut.edu.vn</p>
+  {% else %}
+    <h1 data-i18n="login.welcome">Chào mừng trở lại</h1>
+    <p data-i18n="login.subtitle">Đăng nhập bằng email @hcmut.edu.vn hoặc tên đăng nhập</p>
+  {% endif %}
+
+  <div class="auth-mode-tabs" role="tablist" aria-label="Chế độ xác thực">
+    <a href="{{ url_for('auth.login', next=request.args.get('next')) }}"
+       class="auth-mode-tab {{ 'is-active' if activeMode != 'register' }}"
+       data-i18n="action.login">Đăng nhập</a>
+    <a href="{{ url_for('auth.register', next=request.args.get('next')) }}"
+       class="auth-mode-tab {{ 'is-active' if activeMode == 'register' }}"
+       data-i18n="register.tab">Tạo tài khoản</a>
+  </div>
+
+  {% if activeMode == 'register' %}
+  <form method="post" action="{{ url_for('auth.register', next=request.args.get('next')) }}">
+    <input type="hidden" name="mode" value="register">
+    <label for="regName" data-i18n="register.name">Họ và tên</label>
+    <input id="regName" type="text" name="name" required value="{{ request.form.get('name', '') }}" placeholder="Nguyễn Văn A">
+
+    <label for="regUsername" data-i18n="register.username">Tên đăng nhập</label>
+    <input id="regUsername" type="text" name="username" required minlength="3" autocomplete="username" value="{{ request.form.get('username', '') }}" placeholder="mssv_hcmut">
+
+    <label for="regEmail" data-i18n="register.email">Email trường (@hcmut.edu.vn)</label>
+    <input id="regEmail" type="email" name="email" required autocomplete="email" value="{{ request.form.get('email', '') }}" placeholder="ten.sinhvien@hcmut.edu.vn">
+
+    <label for="regPassword" data-i18n="login.password">Mật khẩu</label>
+    <input id="regPassword" type="password" name="password" minlength="6" required autocomplete="new-password">
+
+    <label for="regConfirmPassword" data-i18n="register.confirmPassword">Nhập lại mật khẩu</label>
+    <input id="regConfirmPassword" type="password" name="confirmPassword" minlength="6" required autocomplete="new-password">
+
+    <button class="primary" type="submit" data-i18n="register.submit">Tạo tài khoản</button>
+  </form>
+  {% else %}
+  <form method="post" action="{{ url_for('auth.login', next=request.args.get('next')) }}">
+    <label for="email" data-i18n="login.identifier">Email (@hcmut.edu.vn) hoặc Tên đăng nhập</label>
+    <input id="email" type="text" name="email" autocomplete="username" required value="{{ request.form.get('email', '') }}" placeholder="student@hcmut.edu.vn">
+    <label for="password" data-i18n="login.password">Mật khẩu</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button class="primary" type="submit" data-i18n="action.login">Đăng nhập</button>
+  </form>
+  {% endif %}
+
+  <div class="portal-switch">
+    <a href="{{ url_for('student.search') }}" data-i18n="auth.backToMap">← Tiếp tục xem bản đồ</a>
+    <a href="{{ url_for('auth.operatorLogin') }}" data-i18n="auth.goOperatorPortal">Cổng Đơn vị vận hành →</a>
+  </div>
 </section>
 <footer data-i18n="brand.tagline"></footer>
 {% endblock %}

@@ -8,7 +8,7 @@ from datetime import datetime, time, timedelta
 
 import config
 from data import mock_data as db
-from services import audit_service
+from services import audit_service, notification_service
 from services.errors import (
     BOOKING_NOT_FOUND,
     HOLD_EXPIRED,
@@ -38,6 +38,7 @@ def isBookingValid(booking):
                 spot = db.findById(db.PARKING_SPOTS, booking["spotId"])
                 if spot and spot["status"] == "RESERVED":
                     spot["status"] = "FREE"
+        db.saveState()
         raise ServiceError(HOLD_EXPIRED, "Đã hết thời gian giữ xe (15 phút).")
     return True
 
@@ -67,8 +68,51 @@ def bookVehicle(userId, vehicleId):
             "expiresAt": (now + timedelta(minutes=config.HOLD_TIME_MINUTES)).isoformat(timespec="seconds"),
         }
         db.BOOKINGS.append(booking)
+        hub = db.getHub(vehicle["hubId"])
+        hubName = hub["name"] if hub else vehicle["hubId"]
 
+    enHub = notification_service.hubNameEn(vehicle["hubId"], hubName)
+    notification_service.notifyStudent(
+        userId,
+        f"Đặt xe {vehicle['id']} thành công",
+        f"Xe được giữ trong {config.HOLD_TIME_MINUTES} phút tại {hubName}.",
+        notifType="BOOKING",
+        details={
+            "Mã đặt xe": booking["id"],
+            "Phương tiện": f"{vehicle['id']} ({vehicle.get('model', '')})",
+            "Trạm": f"{hubName} ({vehicle['hubId']})",
+            "Giữ chỗ đến": booking["expiresAt"],
+        },
+        titleEn=f"Booked vehicle {vehicle['id']}",
+        summaryEn=f"Vehicle reserved for {config.HOLD_TIME_MINUTES} minutes at {enHub}.",
+        detailsEn={
+            "Booking ID": booking["id"],
+            "Vehicle": f"{vehicle['id']} ({vehicle.get('model', '')})",
+            "Hub": f"{enHub} ({vehicle['hubId']})",
+            "Hold until": booking["expiresAt"],
+        },
+    )
+    notification_service.notifyOperators(
+        f"Yêu cầu đặt xe mới {booking['id']}",
+        f"Sinh viên {userId} đã đặt xe {vehicle['id']} tại {hubName}.",
+        notifType="USER_REQUEST",
+        details={
+            "Mã đặt": booking["id"],
+            "Sinh viên": userId,
+            "Xe": vehicle["id"],
+            "Trạm": hubName,
+        },
+        titleEn=f"New vehicle booking {booking['id']}",
+        summaryEn=f"Student {userId} booked {vehicle['id']} at {enHub}.",
+        detailsEn={
+            "Booking ID": booking["id"],
+            "Student": userId,
+            "Vehicle": vehicle["id"],
+            "Hub": enHub,
+        },
+    )
     audit_service.record(userId, "BOOK_VEHICLE", booking["id"], f"vehicle={vehicle['id']} hub={vehicle['hubId']}")
+    db.saveState()
     return booking
 
 
@@ -115,7 +159,38 @@ def bookParking(userId, hubId, timeSlot):
         }
         db.BOOKINGS.append(booking)
 
+    enHub = notification_service.hubNameEn(hubId, hub["name"])
+    notification_service.notifyStudent(
+        userId,
+        f"Đặt chỗ đỗ {freeSpot['id']} thành công",
+        f"Chỗ đỗ tại {hub['name']} sẵn sàng cho khung giờ {timeSlot}.",
+        notifType="BOOKING",
+        details={
+            "Mã đặt chỗ": booking["id"],
+            "Vị trí": freeSpot["id"],
+            "Trạm": f"{hub['name']} ({hubId})",
+            "Thời gian": str(timeSlot),
+        },
+        titleEn=f"Reserved parking spot {freeSpot['id']}",
+        summaryEn=f"Spot at {enHub} reserved for {timeSlot}.",
+        detailsEn={
+            "Booking ID": booking["id"],
+            "Spot": freeSpot["id"],
+            "Hub": f"{enHub} ({hubId})",
+            "Time": str(timeSlot),
+        },
+    )
+    notification_service.notifyOperators(
+        f"Yêu cầu đặt chỗ đỗ {booking['id']}",
+        f"Sinh viên {userId} đặt chỗ {freeSpot['id']} tại {hub['name']}.",
+        notifType="USER_REQUEST",
+        details={"Mã đặt": booking["id"], "Sinh viên": userId, "Chỗ đỗ": freeSpot["id"], "Trạm": hub["name"]},
+        titleEn=f"New parking reservation {booking['id']}",
+        summaryEn=f"Student {userId} reserved spot {freeSpot['id']} at {enHub}.",
+        detailsEn={"Booking ID": booking["id"], "Student": userId, "Spot": freeSpot["id"], "Hub": enHub},
+    )
     audit_service.record(userId, "BOOK_PARKING", booking["id"], f"hub={hubId} spot={freeSpot['id']} slot={timeSlot}")
+    db.saveState()
     return booking
 
 
@@ -142,5 +217,16 @@ def cancelBooking(userId, bookingId):
 
         booking["status"] = "CANCELLED"
 
+    notification_service.notifyStudent(
+        userId,
+        f"Đã hủy lượt đặt #{bookingId}",
+        "Lượt đặt của bạn đã được hủy và tài nguyên đã được giải phóng.",
+        notifType="BOOKING",
+        details={"Mã đặt": bookingId, "Trạng thái": "CANCELLED"},
+        titleEn=f"Cancelled booking #{bookingId}",
+        summaryEn="Your booking was cancelled and the resource has been released.",
+        detailsEn={"Booking ID": bookingId, "Status": "CANCELLED"},
+    )
     audit_service.record(userId, "CANCEL_BOOKING", bookingId)
+    db.saveState()
     return booking

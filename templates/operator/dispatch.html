@@ -19,10 +19,10 @@
   </div>
   <div class="stat-card-x stat-card-warning">
     <i class="bi bi-geo-alt-fill stat-icon" aria-hidden="true"></i>
-    <div class="stat-label" data-i18n="dispatch.inUse">Đang sử dụng</div>
-    <div class="num" data-rt="network.inUseVehicles">{{ data.stats.inUse }}</div>
+    <div class="stat-label" data-i18n="dispatch.inUseAndReserved">Đang dùng / Giữ</div>
+    <div class="num" id="dispatchInUseTotal">{{ data.stats.inUseAndReserved }}</div>
   </div>
-  <div class="stat-card-x stat-card-error">
+  <div class="stat-card-x stat-card-secondary">
     <i class="bi bi-ev-station-fill stat-icon" aria-hidden="true"></i>
     <div class="stat-label" data-i18n="dispatch.charging">Đang sạc</div>
     <div class="num" data-rt="network.chargingVehicles">{{ data.stats.charging }}</div>
@@ -31,6 +31,11 @@
     <i class="bi bi-wrench-adjustable-circle-fill stat-icon" aria-hidden="true"></i>
     <div class="stat-label" data-i18n="dispatch.maintenance">Bảo trì</div>
     <div class="num" data-rt="network.maintenanceVehicles">{{ data.stats.maintenance }}</div>
+  </div>
+  <div class="stat-card-x stat-card-error">
+    <i class="bi bi-lock-fill stat-icon" aria-hidden="true"></i>
+    <div class="stat-label" data-i18n="dispatch.locked">Khóa xe</div>
+    <div class="num" data-rt="network.lockedVehicles">{{ data.stats.locked }}</div>
   </div>
 </div>
 
@@ -41,12 +46,22 @@
   <div class="alert-x success"><i class="bi bi-check-circle me-2"></i>
     {% if successMeta.type == 'cancelled' %}
       <span data-i18n="dispatch.successCancelledPrefix">Đã hủy lệnh điều phối</span> {{ successMeta.orderId }}.
+    {% elif successMeta.type == 'completed' %}
+      <span data-i18n="dispatch.successCompletedPrefix">Đã hoàn thành lệnh điều phối</span> {{ successMeta.orderId }}.
     {% else %}
       <span data-i18n="dispatch.successCreatedPrefix">Đã tạo lệnh điều phối</span> {{ successMeta.orderId }} ({{ successMeta.count }} <span data-i18n="unit.vehiclesShort">xe</span>).
     {% endif %}
   </div>
 {% elif successMessage %}
   <div class="alert-x success"><i class="bi bi-check-circle me-2"></i>{{ successMessage }}</div>
+{% endif %}
+{% if data.preselectedVehicleIds %}
+  <div class="alert-x" style="background: var(--color-primary-soft); color: var(--color-primary-strong); border: 1px solid var(--color-primary);">
+    <i class="bi bi-check2-all me-2"></i>
+    <span data-i18n="dispatch.preselectedBanner">Đã tự động chọn xe sẵn sàng theo gợi ý mô phỏng What-if:</span>
+    <strong>{{ data.preselectedVehicleIds | length }}</strong>
+    <span data-i18n="unit.vehiclesShort">xe</span>.
+  </div>
 {% endif %}
 
 <section class="panel-card p-3">
@@ -126,26 +141,32 @@
           <tr class="dispatch-vehicle-row" data-vehicle-id="{{ v.id }}"
               data-search="{{ v.id | lower }} {{ v.model | lower }} {{ v.hubName | lower }} {{ v.status | lower }}">
             <td>
-              <input class="form-check-input" type="checkbox" name="vehicleIds" value="{{ v.id }}"
+              <input class="form-check-input dispatch-vehicle-check" type="checkbox" name="vehicleIds" value="{{ v.id }}"
+                     {{ 'checked' if v.id in data.preselectedVehicleIds }}
+                     {{ 'disabled' if v.status != 'AVAILABLE' }}
                      aria-label="Select {{ v.id }}">
             </td>
             <td class="fw-semibold">
               <div>{{ v.id }}</div>
               <div class="small text-muted-2">{{ v.model }}</div>
             </td>
-            <td data-rt="network.vehicles.{{ v.id }}.hubName">{{ v.hubName }}</td>
+            <td data-rt="network.vehicles.{{ v.id }}.hubName" data-i18n="hubName.{{ v.hubId }}">{{ v.hubName }}</td>
             <td>
               <span class="chip-x {{ 'chip-solid-danger' if v.batteryLevel < 20 else 'chip-solid-success' if v.batteryLevel >= 70 else 'chip-solid-secondary' }}">
                 <span data-rt="network.vehicles.{{ v.id }}.batteryLevel">{{ v.batteryLevel }}</span>%
               </span>
             </td>
             <td>
-              <span class="badge {{ 'badge-ok' if v.status == 'AVAILABLE' else 'badge-warn' if v.status in ('IN_USE', 'RESERVED', 'CHARGING') else 'badge-danger' }}"
-                    data-rt="network.vehicles.{{ v.id }}.status"
-                    data-rt-i18n-prefix="enum.status."
-                    data-i18n="enum.status.{{ v.status }}">{{ v.status }}</span>
-              <span class="badge badge-warn ms-1 low-battery-badge {{ '' if v.isLowBattery else 'd-none' }}"
-                    data-i18n="dispatch.lowBattery">Low Battery</span>
+              <select class="form-select form-select-sm w-auto fw-semibold dispatch-status-select {{ 'text-success' if v.status == 'AVAILABLE' else 'text-warning' if v.status in ('IN_USE', 'RESERVED', 'CHARGING') else 'text-danger' }}"
+                      onchange="changeDispatchVehicleStatus('{{ v.id }}', this)"
+                      aria-label="Status for {{ v.id }}">
+                {% if v.status in ('IN_USE', 'RESERVED') %}
+                  <option value="{{ v.status }}" selected disabled data-i18n="enum.status.{{ v.status }}">{{ v.status }}</option>
+                {% endif %}
+                {% for st in ['AVAILABLE', 'MAINTENANCE', 'LOCKED', 'CHARGING'] %}
+                  <option value="{{ st }}" {{ 'selected' if v.status == st }} data-i18n="enum.status.{{ st }}">{{ st }}</option>
+                {% endfor %}
+              </select>
             </td>
           </tr>
         {% else %}
@@ -181,14 +202,21 @@
           <td>{{ o.sourceHubId }}</td>
           <td>{{ o.destHubId }}</td>
           <td>{{ o.vehicleIds | join(', ') }}</td>
-          <td><span class="badge {{ 'badge-warn' if o.status == 'PENDING' else 'badge-danger' }}" data-i18n="enum.status.{{ o.status }}">{{ o.status }}</span></td>
+          <td><span class="badge {{ 'badge-ok' if o.status == 'COMPLETED' else 'badge-warn' if o.status == 'PENDING' else 'badge-danger' }}" data-i18n="enum.status.{{ o.status }}">{{ o.status }}</span></td>
           <td>
             {% if o.status == 'PENDING' %}
-              <form method="post" action="{{ url_for('operator.dispatch') }}" class="d-inline">
-                <input type="hidden" name="action" value="cancel">
-                <input type="hidden" name="orderId" value="{{ o.id }}">
-                <button type="submit" class="btn btn-sm btn-outline-danger" data-i18n="action.cancel">Hủy</button>
-              </form>
+              <div class="d-flex flex-wrap gap-1">
+                <form method="post" action="{{ url_for('operator.dispatch') }}" class="d-inline">
+                  <input type="hidden" name="action" value="complete">
+                  <input type="hidden" name="orderId" value="{{ o.id }}">
+                  <button type="submit" class="btn btn-sm btn-success" data-i18n="dispatch.completeBtn">Hoàn thành</button>
+                </form>
+                <form method="post" action="{{ url_for('operator.dispatch') }}" class="d-inline">
+                  <input type="hidden" name="action" value="cancel">
+                  <input type="hidden" name="orderId" value="{{ o.id }}">
+                  <button type="submit" class="btn btn-sm btn-outline-danger" data-i18n="action.cancel">Hủy</button>
+                </form>
+              </div>
             {% else %}
               <span class="text-muted-2 small">—</span>
             {% endif %}
@@ -218,14 +246,18 @@
   function updateHubOptionLabels() {
     document.querySelectorAll("option[data-hub-label]").forEach(function (opt) {
       const unitFallback = opt.dataset.unitKey === "unit.spotsShort" ? "chỗ trống" : "xe";
-      opt.textContent = opt.dataset.hubLabel + " (" + opt.dataset.count + " " + tr(opt.dataset.unitKey, unitFallback) + ")";
+      const hubText = window.EHubI18n && window.EHubI18n.hubName
+        ? window.EHubI18n.hubName(opt.value, opt.dataset.hubLabel)
+        : opt.dataset.hubLabel;
+      opt.textContent = hubText + " (" + opt.dataset.count + " " + tr(opt.dataset.unitKey, unitFallback) + ")";
     });
   }
 
   function buildMarkerPopupHtml(m) {
+    const hubText = window.EHubI18n && window.EHubI18n.hubName ? window.EHubI18n.hubName(m.hubId, m.name) : m.name;
     return (
       "<div class='small'>" +
-      "<strong>" + m.name + " (" + m.hubId + ")</strong><br>" +
+      "<strong>" + hubText + " (" + m.hubId + ")</strong><br>" +
       tr("dispatch.mapAvailable", "Xe sẵn sàng:") + " " + m.availableVehicles + "<br>" +
       tr("dispatch.mapSpots", "Chỗ đỗ trống:") + " " + m.emptySpots + "<br>" +
       tr("dispatch.mapPorts", "Cổng sạc trống:") + " " + m.availablePorts +
@@ -237,11 +269,38 @@
   }
 
   const mapPopups = [];
+  let dispatchMap = null;
+  let dispatchRouteLine = null;
+
+  function drawDispatchRoute() {
+    if (!dispatchMap || !window.L) return;
+    if (dispatchRouteLine) {
+      dispatchRouteLine.remove();
+      dispatchRouteLine = null;
+    }
+    const srcId = document.getElementById("sourceHubSelect")?.value;
+    const dstId = document.getElementById("destHubSelect")?.value;
+    const src = (mapView.markers || []).find(function (m) { return m.hubId === srcId; });
+    const dst = (mapView.markers || []).find(function (m) { return m.hubId === dstId; });
+    if (!src || !dst || src.hubId === dst.hubId) return;
+    const start = [src.lat, src.lng];
+    const end = [dst.lat, dst.lng];
+    dispatchRouteLine = L.polyline([start, end], { color: primaryColor || "#2563eb", weight: 4, dashArray: "6 6" }).addTo(dispatchMap);
+    dispatchMap.fitBounds(dispatchRouteLine.getBounds(), { padding: [32, 32], maxZoom: 15 });
+    if (window.EHubMap && window.EHubMap.fetchStreetRoute) {
+      window.EHubMap.fetchStreetRoute(start, end, "bike").then(function (coords) {
+        if (coords && coords.length >= 2 && dispatchRouteLine) {
+          dispatchRouteLine.setLatLngs(coords);
+          dispatchMap.fitBounds(dispatchRouteLine.getBounds(), { padding: [32, 32], maxZoom: 15 });
+        }
+      });
+    }
+  }
 
   function initDispatchMap() {
     if (!window.L || !mapView || !mapView.center) return;
-    const map = L.map("dispatchMap").setView([mapView.center.lat, mapView.center.lng], 14);
-    if (window.EHubMap) window.EHubMap.attachBaseLayer(map);
+    dispatchMap = L.map("dispatchMap").setView([mapView.center.lat, mapView.center.lng], 14);
+    if (window.EHubMap) window.EHubMap.attachBaseLayer(dispatchMap);
 
     mapView.markers.forEach(function (m) {
       const markerColor = m.status === "ACTIVE" ? primaryColor : dangerColor;
@@ -251,14 +310,16 @@
         fillColor: markerColor,
         fillOpacity: 0.75,
         weight: 2
-      }).addTo(map);
+      }).addTo(dispatchMap);
 
       circle.bindPopup(buildMarkerPopupHtml(m));
       mapPopups.push({ circle: circle, marker: m });
     });
+    drawDispatchRoute();
   }
   if (window.EHubMap) window.EHubMap.onReady(initDispatchMap);
   else initDispatchMap();
+  document.getElementById("destHubSelect")?.addEventListener("change", drawDispatchRoute);
 
   updateHubOptionLabels();
   document.addEventListener("ehub:langchange", function () {
@@ -297,17 +358,49 @@
   }
 
   document.addEventListener("ehub:state", function (ev) {
-    const vehicles = (ev.detail && ev.detail.network && ev.detail.network.vehicles) || {};
-    document.querySelectorAll("tr[data-vehicle-id]").forEach(function (row) {
-      const vid = row.dataset.vehicleId;
-      const info = vehicles[vid];
-      if (!info) return;
-      const badge = row.querySelector(".low-battery-badge");
-      if (badge) {
-        badge.classList.toggle("d-none", !(info.status === "AVAILABLE" && info.batteryLevel < 20));
-      }
-    });
+    const net = ev.detail && ev.detail.network;
+    const el = document.getElementById("dispatchInUseTotal");
+    if (el && net) {
+      el.textContent = String((net.inUseVehicles || 0) + (net.reservedVehicles || 0));
+    }
   });
+
+  window.changeDispatchVehicleStatus = async function (vehicleId, selectEl) {
+    const nextStatus = selectEl.value;
+    try {
+      const res = await fetch("/api/operator/resources/VEHICLE/" + encodeURIComponent(vehicleId) + "/status", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) return;
+
+      selectEl.className = "form-select form-select-sm w-auto fw-semibold dispatch-status-select " + (
+        nextStatus === "AVAILABLE" ? "text-success" : nextStatus === "CHARGING" ? "text-warning" : "text-danger"
+      );
+      const row = selectEl.closest("tr");
+      const checkEl = row?.querySelector(".dispatch-vehicle-check");
+      if (checkEl) {
+        checkEl.disabled = nextStatus !== "AVAILABLE";
+        if (nextStatus !== "AVAILABLE") checkEl.checked = false;
+      }
+      const net = json.network;
+      if (net) {
+        document.querySelectorAll("[data-rt]").forEach(function (rtEl) {
+          const val = rtEl.dataset.rt.split(".").reduce(function (o, k) {
+            return o == null ? undefined : o[k];
+          }, { network: net });
+          if (val !== undefined && typeof val !== "object") rtEl.textContent = String(val);
+        });
+        const inUseEl = document.getElementById("dispatchInUseTotal");
+        if (inUseEl) inUseEl.textContent = String((net.inUseVehicles || 0) + (net.reservedVehicles || 0));
+      }
+      if (window.EHubNotif) window.EHubNotif.refresh();
+    } catch (err) {
+      console.warn("Update dispatch vehicle status failed:", err);
+    }
+  };
 })();
 </script>
 {% endblock %}

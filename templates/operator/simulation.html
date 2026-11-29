@@ -74,8 +74,14 @@
         {% if report.maxVehicleDeficit > 0 %}
           <span class="sim-critical-badge">
             <span>⚠️</span>
-            <span data-i18n="sim.criticalShortage">Critical Shortage</span>
+            <span data-i18n="sim.criticalShortage">Thiếu hụt nghiêm trọng</span>
             <span>({{ report.peakShortageTime }})</span>
+          </span>
+        {% else %}
+          <span class="chip-x chip-soft-success fw-semibold">
+            <span>✅</span>
+            <span data-i18n="sim.surplusStatus">Đủ xe — Dư</span>
+            <span>+{{ report.maxVehicleDeficit | abs }} <span data-i18n="unit.vehiclesShort">xe</span></span>
           </span>
         {% endif %}
       </div>
@@ -90,32 +96,47 @@
       </div>
     </section>
 
+    {% set isShortage = report.maxVehicleDeficit > 0 %}
     <div class="sim-results-metrics">
-      <div class="sim-metric-card sim-metric-shortage">
-        <div class="small fw-bold text-muted-2" data-i18n="sim.peakShortageTime">Giờ cao điểm thiếu xe</div>
-        <div class="sim-metric-value-danger">{{ report.peakShortageTime }}</div>
+      <div class="sim-metric-card {{ 'sim-metric-shortage' if isShortage }}"
+           {% if not isShortage %}style="border-color: #16a34a; background: rgba(22, 163, 74, 0.08);"{% endif %}>
+        <div class="small fw-bold text-muted-2" data-i18n="{{ 'sim.peakShortageTime' if isShortage else 'sim.peakOkTime' }}">
+          {{ 'Giờ cao điểm thiếu xe' if isShortage else 'Trạng thái khung giờ' }}
+        </div>
+        {% if isShortage %}
+          <div class="sim-metric-value-danger">{{ report.peakShortageTime }}</div>
+        {% else %}
+          <div class="fs-4 fw-bold text-success" data-i18n="sim.supplyOkLabel">Đủ xe ({{ report.peakShortageTime }})</div>
+        {% endif %}
       </div>
 
-      <div class="sim-metric-card sim-metric-deficit">
-        <div class="small fw-bold text-muted-2" data-i18n="sim.maxDeficit">Mức thiếu hụt tối đa</div>
-        <div class="{{ 'sim-metric-value-danger' if report.maxVehicleDeficit > 0 else 'fs-3 fw-bold text-success' }}">{{ '+' if report.maxVehicleDeficit > 0 else '' }}{{ report.maxVehicleDeficit }} <span data-i18n="unit.vehiclesShort">xe</span></div>
+      <div class="sim-metric-card {{ 'sim-metric-deficit' if isShortage }}"
+           {% if not isShortage %}style="border-color: #16a34a; background: rgba(22, 163, 74, 0.08);"{% endif %}>
+        <div class="small fw-bold text-muted-2" data-i18n="{{ 'sim.maxDeficit' if isShortage else 'sim.surplusLabel' }}">
+          {{ 'Mức thiếu hụt tối đa' if isShortage else 'Dư xe' }}
+        </div>
+        {% if isShortage %}
+          <div class="sim-metric-value-danger">-{{ report.maxVehicleDeficit }} <span data-i18n="unit.vehiclesShort">xe</span></div>
+        {% else %}
+          <div class="fs-3 fw-bold text-success">+{{ report.maxVehicleDeficit | abs }} <span data-i18n="unit.vehiclesShort">xe</span></div>
+        {% endif %}
       </div>
 
       <div class="sim-metric-card sim-metric-rec">
         <div class="small fw-bold text-muted-2" data-i18n="sim.recommendation">Khuyến nghị hệ thống</div>
         <div class="small fw-semibold">
-          {% if report.maxVehicleDeficit > 0 %}
+          {% if isShortage %}
             <span data-i18n="sim.recDispatchPrefix">Điều phối trước</span>
             <strong>{{ report.recommendedCount }}</strong>
             <span data-i18n="unit.vehiclesShort">xe</span>
             <span data-i18n="sim.recFrom">từ</span>
-            <strong>{{ report.sourceHubName or report.sourceHubId }}</strong>
+            <strong data-i18n="hubName.{{ report.sourceHubId }}">{{ report.sourceHubName or report.sourceHubId }}</strong>
             <span data-i18n="sim.recTo">đến</span>
-            <strong>{{ report.destHubName or report.destHubId }}</strong>
+            <strong data-i18n="hubName.{{ report.destHubId }}">{{ report.destHubName or report.destHubId }}</strong>
             <span data-i18n="sim.recBefore">trước</span>
             <strong>{{ report.peakShortageTime }}</strong>
           {% else %}
-            <span data-i18n="sim.recSupplyMet">{{ report.recommendationText }}</span>
+            <span class="text-success" data-i18n="sim.recSupplyMet">{{ report.recommendationText }}</span>
           {% endif %}
         </div>
       </div>
@@ -125,9 +146,51 @@
       <button type="button" id="saveReportBtn" class="btn-pill-outline" data-i18n="sim.saveReport">Lưu báo cáo</button>
       <form method="post" action="{{ url_for('operator.applySimulation') }}">
         <input type="hidden" name="reportId" value="{{ report.reportId }}">
+        <input type="hidden" name="sourceHubId" value="{{ report.sourceHubId }}">
+        <input type="hidden" name="destHubId" value="{{ report.destHubId }}">
+        <input type="hidden" name="recommendedCount" value="{{ report.recommendedCount }}">
         <button type="submit" class="btn-pill-primary" data-i18n="sim.applyToDispatch">Áp dụng vào Điều phối</button>
       </form>
     </div>
+
+    <section class="sim-card d-flex flex-column gap-2">
+      <div class="d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold m-0" data-i18n="sim.savedTitle">Báo cáo đã lưu (data/whatif_reports.json)</h3>
+        <span class="chip-x chip-soft-warning" id="savedWhatIfCount">{{ (savedReports or []) | length }}</span>
+      </div>
+      <div class="table-responsive" style="max-height: 220px;">
+        <table class="table-x">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th data-i18n="table.timestamp">Thời gian lưu</th>
+              <th data-i18n="sim.surplusOrDeficit">Thiếu / Dư xe</th>
+              <th data-i18n="sim.recommendation">Khuyến nghị</th>
+            </tr>
+          </thead>
+          <tbody id="savedWhatIfBody">
+            {% for r in (savedReports or []) | reverse %}
+            <tr>
+              <td class="fw-semibold">{{ r.savedId }}</td>
+              <td class="small text-muted-2">{{ r.savedAt.replace('T', ' ') }}</td>
+              <td>
+                {% if r.maxVehicleDeficit > 0 %}
+                  <span class="fw-semibold text-danger"><span data-i18n="sim.shortageTag">Thiếu</span> {{ r.maxVehicleDeficit }} <span data-i18n="unit.vehiclesShort">xe</span> ({{ r.peakShortageTime }})</span>
+                {% else %}
+                  <span class="fw-semibold text-success"><span data-i18n="sim.surplusTag">Dư</span> +{{ r.maxVehicleDeficit | abs }} <span data-i18n="unit.vehiclesShort">xe</span></span>
+                {% endif %}
+              </td>
+              <td class="small">{{ r.recommendationText }}</td>
+            </tr>
+            {% else %}
+            <tr id="savedWhatIfEmpty">
+              <td colspan="4" class="text-center small text-muted-2 py-3" data-i18n="sim.noSaved">Chưa có báo cáo nào được lưu.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -251,12 +314,49 @@
   const toast = document.getElementById("demoToast");
   let toastTimer = null;
   if (saveBtn && toast) {
-    saveBtn.addEventListener("click", function () {
+    saveBtn.addEventListener("click", async function () {
+      saveBtn.disabled = true;
+      try {
+        const res = await fetch("/api/what-if/reports", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ report: report })
+        });
+        const json = await res.json();
+        if (res.ok && json.ok && json.data) {
+          const r = json.data;
+          const toastSpan = toast.querySelector("span");
+          if (toastSpan) toastSpan.textContent = tr("sim.savedJsonToast", "Đã lưu báo cáo vào data/whatif_reports.json") + " (" + r.savedId + ")";
+          const tbody = document.getElementById("savedWhatIfBody");
+          const emptyRow = document.getElementById("savedWhatIfEmpty");
+          if (emptyRow) emptyRow.remove();
+          if (tbody) {
+            const trEl = document.createElement("tr");
+            const unitText = tr("unit.vehiclesShort", "xe");
+            const diffHtml = r.maxVehicleDeficit > 0
+              ? '<span class="fw-semibold text-danger">' + tr("sim.shortageTag", "Thiếu") + " " + r.maxVehicleDeficit + " " + unitText + " (" + r.peakShortageTime + ")</span>"
+              : '<span class="fw-semibold text-success">' + tr("sim.surplusTag", "Dư") + " +" + Math.abs(r.maxVehicleDeficit) + " " + unitText + "</span>";
+            trEl.innerHTML =
+              '<td class="fw-semibold">' + r.savedId + "</td>" +
+              '<td class="small text-muted-2">' + String(r.savedAt || "").replace("T", " ") + "</td>" +
+              "<td>" + diffHtml + "</td>" +
+              '<td class="small">' + String(r.recommendationText || "") + "</td>";
+            tbody.prepend(trEl);
+          }
+          const cnt = document.getElementById("savedWhatIfCount");
+          if (cnt) cnt.textContent = String(Number(cnt.textContent || 0) + 1);
+          if (window.EHubNotif) window.EHubNotif.refresh();
+        }
+      } catch (err) {
+        console.warn("Save what-if failed:", err);
+      } finally {
+        saveBtn.disabled = false;
+      }
       toast.classList.add("show");
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(function () {
         toast.classList.remove("show");
-      }, 2800);
+      }, 3200);
     });
   }
 })();

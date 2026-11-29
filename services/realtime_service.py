@@ -38,7 +38,7 @@ VALID_STATUSES = {
     "HUB": ["ACTIVE", "OFFLINE"],
     "VEHICLE": [
         "AVAILABLE", "RESERVED", "IN_USE",
-        "CHARGING", "MAINTENANCE"
+        "CHARGING", "MAINTENANCE", "LOCKED"
     ],
     "CHARGING_PORT": ["AVAILABLE", "IN_USE", "OUT_OF_ORDER"]
 }
@@ -148,6 +148,7 @@ def ingestResourceStatus(packet):
             }
 
         updatedResource = upsertSimulatedState(packet)
+        db.saveState()
 
         return {
             "updated": True,

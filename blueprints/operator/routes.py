@@ -1,10 +1,17 @@
 """Web Dashboard của Đơn vị vận hành (UC8–UC14). Mọi route đều yêu cầu vai trò OPERATOR."""
 from flask import Blueprint, redirect, render_template, request, session, url_for
 
-from services import alert_service, dispatch_service, incident_service, monitor_service, simulation_service
+from services import (
+    alert_service,
+    dispatch_service,
+    incident_service,
+    monitor_service,
+    notification_service,
+    realtime_service,
+    simulation_service,
+)
 from services.auth_service import loginRequired
 from services.errors import ServiceError
-from services import realtime_service
 
 bp = Blueprint("operator", __name__)
 
@@ -30,11 +37,13 @@ def overview():
         inc for inc in incident_service.getPrioritizedIncidents()
         if inc.get("status") != "RESOLVED"
     ]
+    recentRequests = notification_service.listOperatorUserRequests(limit=5)
     return render_template(
         "operator/overview.html",
         overview=overviewData,
         alerts=alerts,
         openIncidents=openIncidents,
+        recentRequests=recentRequests,
         filter=filterCriteria,
         packetLog=realtime_service.PACKET_LOG[-20:],
     )
@@ -65,7 +74,11 @@ def alerts():
     error = None
     if request.method == "POST":
         alertId = request.form.get("alertId")
+        action = request.form.get("action", "resolve")
         try:
+            if action == "cancel":
+                alert_service.cancelAlert(_currentOperator()["name"], alertId)
+                return redirect(url_for("operator.alerts", alertId=alertId, cancelled="1"))
             alert_service.resolveAlert(_currentOperator()["name"], alertId)
             return redirect(url_for("operator.alerts", alertId=alertId, resolved="1"))
         except ServiceError as e:
@@ -82,6 +95,7 @@ def alerts():
         alerts=alertsList,
         selectedAlert=selectedAlert,
         resolved=request.args.get("resolved") == "1",
+        cancelled=request.args.get("cancelled") == "1",
         error=error,
     )
 
@@ -103,6 +117,12 @@ def incidentDetail(incidentId):
         action = request.form.get("action")
         operatorName = _currentOperator()["name"]
         try:
+            if request.form.get("priority"):
+                incident_service.updateIncidentPriority(
+                    operatorName,
+                    incidentId,
+                    request.form.get("priority"),
+                )
             if action == "pause":
                 incident_service.handlePauseResource(
                     operatorName,
@@ -116,7 +136,10 @@ def incidentDetail(incidentId):
                     operatorName,
                     incidentId,
                     request.form.get("resourceStatus", "AVAILABLE"),
-                    request.form.get("updateDetails", ""),
+                    "",
+                    incidentStatus=request.form.get("incidentStatus"),
+                    reason=request.form.get("reason"),
+                    fixingMethod=request.form.get("fixingMethod"),
                 )
                 savedMessage = "updated"
         except ServiceError as e:
@@ -142,6 +165,7 @@ def incidentDetail(incidentId):
 def dispatch():
     sourceHubId = request.values.get("sourceHubId") or ""
     destHubId = request.values.get("destHubId") or ""
+    recommendedCount = request.args.get("recommendedCount", 0, type=int)
     error, successMessage, successMeta = None, None, None
 
     if request.method == "POST":
@@ -153,6 +177,11 @@ def dispatch():
                 dispatch_service.cancelDispatchOrder(operatorId, orderId)
                 successMessage = f"Đã hủy lệnh điều phối {orderId}."
                 successMeta = {"type": "cancelled", "orderId": orderId}
+            elif action == "complete":
+                orderId = request.form.get("orderId")
+                dispatch_service.completeDispatchOrder(operatorId, orderId)
+                successMessage = f"Đã hoàn thành lệnh điều phối {orderId}."
+                successMeta = {"type": "completed", "orderId": orderId}
             else:
                 vehicleIds = request.form.getlist("vehicleIds")
                 order = dispatch_service.processDispatch(operatorId, sourceHubId, destHubId, vehicleIds)
@@ -161,7 +190,7 @@ def dispatch():
         except ServiceError as e:
             error = e
 
-    dispatchData = dispatch_service.getDispatchHubData(sourceHubId or None, destHubId or None)
+    dispatchData = dispatch_service.getDispatchHubData(sourceHubId or None, destHubId or None, recommendedCount=recommendedCount)
     return render_template(
         "operator/dispatch.html",
         data=dispatchData,
@@ -199,6 +228,7 @@ def simulation():
         "operator/simulation.html",
         params=report["params"] if report else params,
         report=report,
+        savedReports=simulation_service.listSavedReports(),
         error=error,
     )
 
@@ -207,8 +237,18 @@ def simulation():
 @loginRequired("OPERATOR")
 def applySimulation():
     rec = simulation_service.applyRecommendation(request.form.get("reportId"))
+    sourceHubId = request.form.get("sourceHubId") or rec["sourceHubId"]
+    destHubId = request.form.get("destHubId") or rec["destHubId"]
+    recCount = request.form.get("recommendedCount", type=int)
+    if recCount is None:
+        recCount = rec["recommendedCount"]
     return redirect(
-        url_for("operator.dispatch", sourceHubId=rec["sourceHubId"], destHubId=rec["destHubId"])
+        url_for(
+            "operator.dispatch",
+            sourceHubId=sourceHubId,
+            destHubId=destHubId,
+            recommendedCount=recCount,
+        )
     )
 
 
@@ -219,3 +259,27 @@ def schedule():
     from data import mock_data as db
     hubs = [h for h in db.HUBS if h.get("status") == "ACTIVE"] or list(db.HUBS)
     return render_template("operator/schedule.html", hubs=hubs)
+
+
+# ---------- Yêu cầu từ Sinh viên ----------
+@bp.route("/requests", methods=["GET", "POST"])
+@loginRequired("OPERATOR")
+def requests():
+    error, repliedId = None, None
+    if request.method == "POST":
+        requestId = request.form.get("requestId", "")
+        replyMessage = request.form.get("replyMessage", "")
+        status = request.form.get("status", "RESOLVED")
+        try:
+            notification_service.replyUserRequest(_currentOperator(), requestId, replyMessage, status)
+            repliedId = requestId
+        except ServiceError as e:
+            error = e
+
+    items = notification_service.listOperatorUserRequests()
+    return render_template(
+        "operator/requests.html",
+        requests=items,
+        repliedId=repliedId,
+        error=error,
+    )

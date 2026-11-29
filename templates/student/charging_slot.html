@@ -10,7 +10,7 @@
   <label for="chargingHubSelect" class="form-label small fw-semibold" style="color: var(--color-muted);" data-i18n="chargingSlot.selectHub">Chọn trạm sạc</label>
   <select id="chargingHubSelect" name="hubId" class="form-select" onchange="this.form.submit()">
     {% for h in allHubs %}
-    <option value="{{ h.id }}" {{ 'selected' if h.id == hub.id }}>{{ h.name }}</option>
+    <option value="{{ h.id }}" data-i18n="hubName.{{ h.id }}" {{ 'selected' if h.id == hub.id }}>{{ h.name }}</option>
     {% endfor %}
   </select>
 </form>

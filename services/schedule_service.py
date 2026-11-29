@@ -1,11 +1,36 @@
-"""UC13 – Xây dựng lịch sạc thông minh (Submission 3, mục 2.11)."""
+"""UC13 – Xây dựng lịch sạc thông minh với khung giờ 4 tiếng & mức độ ưu tiên."""
 from data import mock_data as db
-from services import audit_service
-from services.errors import ServiceError
+from services import audit_service, notification_service
+from services.errors import INVALID_PARAMETERS, ServiceError
+
+FOUR_HOUR_SLOTS = (
+    "08:00-12:00",
+    "12:00-16:00",
+    "16:00-20:00",
+    "20:00-24:00",
+    "00:00-04:00",
+    "04:00-08:00",
+)
+VALID_PRIORITIES = ("HIGH", "MEDIUM", "LOW")
+
+
+def _defaultPriority(batteryLevel):
+    level = int(batteryLevel or 0)
+    if level < 25:
+        return "HIGH"
+    if level < 55:
+        return "MEDIUM"
+    return "LOW"
+
+
+def _slotForWave(wave):
+    base = FOUR_HOUR_SLOTS[wave % len(FOUR_HOUR_SLOTS)]
+    dayOffset = wave // len(FOUR_HOUR_SLOTS)
+    return base if dayOffset == 0 else f"{base} (+{dayOffset}d)"
 
 
 def generateSchedule(hubId):
-    """TODO(UC13): Xếp xe pin thấp / có lịch sử dụng gần lên trước, chia vào các cổng AVAILABLE theo khung giờ."""
+    """Xếp xe pin thấp lên trước, chia vào các cổng AVAILABLE theo khung 4 tiếng."""
     with db.DATA_LOCK:
         hub = db.getHub(hubId)
         if not hub:
@@ -19,15 +44,17 @@ def generateSchedule(hubId):
         schedule = []
         for i, vehicle in enumerate(vehicles):
             port = ports[i % len(ports)]
+            wave = i // len(ports)
             schedule.append({
                 "id": f"REG-{len(db.CHARGING_REGISTRATIONS) + i + 1:04d}",
                 "userId": None,
                 "hubId": hubId,
                 "portId": port["id"],
                 "vehicleId": vehicle["id"],
-                "timeSlot": f"SLOT-{i // len(ports) + 1}",
+                "timeSlot": _slotForWave(wave),
                 "batteryLevel": vehicle["batteryLevel"],
-                "status": "PENDING"
+                "priority": _defaultPriority(vehicle["batteryLevel"]),
+                "status": "PENDING",
             })
         if not validateSchedule(schedule):
             raise ServiceError("INVALID_SCHEDULE")
@@ -35,7 +62,7 @@ def generateSchedule(hubId):
 
 
 def validateSchedule(schedule):
-    """TODO(UC13): Không trùng cổng trong cùng khung giờ, không dùng cổng OUT_OF_ORDER."""
+    """Không trùng cổng trong cùng khung giờ, không dùng cổng OUT_OF_ORDER."""
     with db.DATA_LOCK:
         usedPorts = set()
         for item in schedule:
@@ -48,6 +75,8 @@ def validateSchedule(schedule):
                 return False
             if item["hubId"] != port["hubId"]:
                 return False
+            if "priority" in item and item["priority"] not in VALID_PRIORITIES:
+                return False
             key = (item["portId"], item["timeSlot"])
             if key in usedPorts:
                 return False
@@ -56,7 +85,7 @@ def validateSchedule(schedule):
 
 
 def editSchedule(schedule, changes):
-    """TODO(UC13): Áp dụng chỉnh sửa của Operator rồi validateSchedule lại."""
+    """Áp dụng chỉnh sửa của Operator (cổng, khung giờ, mức ưu tiên) rồi validateSchedule lại."""
     with db.DATA_LOCK:
         updatedSchedule = [item.copy() for item in schedule]
         for change in changes:
@@ -64,35 +93,51 @@ def editSchedule(schedule, changes):
             registration = next((item for item in updatedSchedule if item["id"] == registrationId), None)
             if not registration:
                 raise ServiceError("RESOURCE_NOT_FOUND")
-            for field in ["portId", "timeSlot"]:
+            for field in ["portId", "timeSlot", "priority"]:
                 if field in change:
-                    registration[field] = change[field]
+                    value = change[field]
+                    if field == "priority":
+                        value = str(value or "MEDIUM").strip().upper()
+                        if value not in VALID_PRIORITIES:
+                            raise ServiceError(INVALID_PARAMETERS, "Mức độ ưu tiên phải là HIGH, MEDIUM hoặc LOW.")
+                    registration[field] = value
         if not validateSchedule(updatedSchedule):
             raise ServiceError("INVALID_SCHEDULE")
         return updatedSchedule
 
 
 def approveSchedule(operatorId, schedule):
-    """TODO(UC13): Phê duyệt và gọi saveSchedule."""
+    """Phê duyệt và gọi saveSchedule."""
     with db.DATA_LOCK:
         if not validateSchedule(schedule):
             raise ServiceError("INVALID_SCHEDULE")
         approvedSchedule = [item.copy() for item in schedule]
         for item in approvedSchedule:
             item["status"] = "APPROVED"
+            if item.get("priority") not in VALID_PRIORITIES:
+                item["priority"] = _defaultPriority(item.get("batteryLevel", 50))
         savedSchedule = saveSchedule(approvedSchedule)
         audit_service.record(
             operatorId,
             "APPROVE_CHARGING_SCHEDULE",
             savedSchedule[0]["hubId"] if savedSchedule else "",
-            f"Operator {operatorId} approved charging schedule"
+            f"Operator {operatorId} approved charging schedule",
         )
-        return savedSchedule
-
+    notification_service.notifyOperators(
+        f"Đã duyệt {len(savedSchedule)} lịch sạc",
+        f"Operator {operatorId} đã phê duyệt lịch sạc khung 4 tiếng.",
+        notifType="SCHEDULE",
+        details={"Số mục đã duyệt": len(savedSchedule), "Người duyệt": operatorId},
+        titleEn=f"Approved {len(savedSchedule)} charging item(s)",
+        summaryEn=f"Operator {operatorId} approved 4-hour charging schedule items.",
+        detailsEn={"Approved Count": len(savedSchedule), "Approved By": operatorId},
+    )
+    db.saveState()
+    return savedSchedule
 
 
 def saveSchedule(schedule):
-    """TODO(UC13): Lưu lịch đã duyệt (cập nhật nếu đã tồn tại cùng id)."""
+    """Lưu lịch đã duyệt (cập nhật nếu đã tồn tại cùng id) và ghi xuống state.json."""
     with db.DATA_LOCK:
         if not validateSchedule(schedule):
             raise ServiceError("INVALID_SCHEDULE")
@@ -109,7 +154,8 @@ def saveSchedule(schedule):
                 db.CHARGING_REGISTRATIONS.append(copyItem)
                 if itemId:
                     existingById[itemId] = len(db.CHARGING_REGISTRATIONS) - 1
-        return schedule
+    db.saveState()
+    return schedule
 
 
 def getSavedSchedule(hubId):
@@ -118,10 +164,13 @@ def getSavedSchedule(hubId):
         hub = db.getHub(hubId)
         if not hub:
             raise ServiceError("HUB_NOT_FOUND")
-        saved = [
-            r.copy() for r in db.CHARGING_REGISTRATIONS
-            if r.get("hubId") == hubId and r.get("status") == "APPROVED" and r.get("vehicleId")
-        ]
+        saved = []
+        for r in db.CHARGING_REGISTRATIONS:
+            if r.get("hubId") == hubId and r.get("status") == "APPROVED" and r.get("vehicleId"):
+                copyItem = r.copy()
+                if copyItem.get("priority") not in VALID_PRIORITIES:
+                    copyItem["priority"] = _defaultPriority(copyItem.get("batteryLevel", 50))
+                saved.append(copyItem)
         availablePorts = [
             p["id"] for p in db.CHARGING_PORTS
             if p.get("hubId") == hubId and p.get("status") == "AVAILABLE"
@@ -142,6 +191,8 @@ def deleteSavedScheduleItem(operatorId, registrationId):
                 operatorId,
                 "DELETE_CHARGING_SCHEDULE_ITEM",
                 registrationId,
-                f"Operator {operatorId} removed schedule item {registrationId}"
+                f"Operator {operatorId} removed schedule item {registrationId}",
             )
-        return removed
+    if removed:
+        db.saveState()
+    return removed

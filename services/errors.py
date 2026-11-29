@@ -33,3 +33,5 @@ DISPATCH_CONFLICT = "DISPATCH_CONFLICT"          # UC11
 INCIDENT_NOT_FOUND = "INCIDENT_NOT_FOUND"        # UC12
 INVALID_PARAMETERS = "INVALID_PARAMETERS"        # UC14
 OUTDATED_PACKET = "OUTDATED_PACKET"              # UC16
+USER_EXISTS = "USER_EXISTS"                      # Đăng ký tài khoản trùng email/username
+INVALID_EMAIL_DOMAIN = "INVALID_EMAIL_DOMAIN"    # Yêu cầu email @hcmut.edu.vn cho Sinh viên

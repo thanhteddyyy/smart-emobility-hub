@@ -17,7 +17,7 @@
 <div id="suggestMap" class="w-100 mb-3" style="height: 250px; background-color: var(--color-primary-soft); border-radius: var(--radius); border: 1px solid var(--color-border); z-index: 0;"></div>
 
 <article class="card-x p-3 mb-4">
-  <h2 class="h5 fw-bold mb-2" style="color: var(--color-text);">{{ suggestedHub.name }}</h2>
+  <h2 class="h5 fw-bold mb-2" style="color: var(--color-text);" data-i18n="hubName.{{ suggestedHub.id }}">{{ suggestedHub.name }}</h2>
   <div class="small" style="color: var(--color-muted); line-height: 1.7;">
     <div><span data-i18n="chargingSlot.portLabel">Cổng:</span> <b>{{ availablePort.id if availablePort else '—' }}</b> • <span data-i18n="status.available">Sẵn sàng</span></div>
     {% if distanceKm is not none %}
@@ -49,12 +49,22 @@
     const target = [{{ suggestedHub.lat }}, {{ suggestedHub.lng }}];
     const map = L.map("suggestMap").setView(target, 15);
     if (window.EHubMap) window.EHubMap.attachBaseLayer(map);
-    L.marker(target).addTo(map).bindPopup({{ suggestedHub.name | tojson }}).openPopup();
+    const targetName = window.EHubI18n ? window.EHubI18n.hubName({{ suggestedHub.id | tojson }}, {{ suggestedHub.name | tojson }}) : {{ suggestedHub.name | tojson }};
+    L.marker(target).addTo(map).bindPopup(targetName).openPopup();
     {% if originHub and originHub.id != suggestedHub.id %}
     const origin = [{{ originHub.lat }}, {{ originHub.lng }}];
-    L.circleMarker(origin, { radius: 8 }).addTo(map).bindTooltip({{ originHub.name | tojson }});
+    const originName = window.EHubI18n ? window.EHubI18n.hubName({{ originHub.id | tojson }}, {{ originHub.name | tojson }}) : {{ originHub.name | tojson }};
+    L.circleMarker(origin, { radius: 8 }).addTo(map).bindTooltip(originName);
     const line = L.polyline([origin, target], { weight: 4, dashArray: "6 6" }).addTo(map);
     map.fitBounds(line.getBounds(), { padding: [24, 24] });
+    if (window.EHubMap && window.EHubMap.fetchStreetRoute) {
+      window.EHubMap.fetchStreetRoute(origin, target, "bike").then(function (coords) {
+        if (coords && coords.length >= 2) {
+          line.setLatLngs(coords);
+          map.fitBounds(line.getBounds(), { padding: [24, 24] });
+        }
+      });
+    }
     {% endif %}
     window.addEventListener("ehub:viewchange", function () { setTimeout(function () { map.invalidateSize(); }, 80); });
   }

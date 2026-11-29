@@ -34,7 +34,7 @@
 
 <div class="mt-auto d-flex flex-column gap-2 pt-2">
   <p class="small text-center mb-2" style="color: var(--color-muted);">
-    <span data-i18n="ride.startedAt">Bắt đầu lúc</span> {{ booking.startedAt[11:16] if booking.startedAt else '—' }} • {{ hub.name }}
+    <span data-i18n="ride.startedAt">Bắt đầu lúc</span> {{ booking.startedAt[11:16] if booking.startedAt else '—' }} • <span data-i18n="hubName.{{ hub.id }}">{{ hub.name }}</span>
   </p>
   <a class="btn w-100 btn-primary-x" href="{{ url_for('student.returnPage', bookingId=booking.id) }}" data-i18n="ride.btnReturn">Trả xe</a>
   <a class="btn w-100 btn-outline-x" href="{{ url_for('student.chargingSuggest', hubId=hub.id) }}" data-i18n="ride.btnEmergencyCharge">Sạc khẩn cấp</a>
@@ -64,11 +64,21 @@
     if (!window.L) return;
     const map = L.map("rideMap", { zoomControl: true }).setView(start, 15);
     if (window.EHubMap) window.EHubMap.attachBaseLayer(map);
-    L.marker(start).addTo(map).bindPopup({{ hub.name | tojson }}).openPopup();
+    const startName = window.EHubI18n ? window.EHubI18n.hubName({{ hub.id | tojson }}, {{ hub.name | tojson }}) : {{ hub.name | tojson }};
+    L.marker(start).addTo(map).bindPopup(startName).openPopup();
     {% if destHub and destHub.id != hub.id %}
-    L.circleMarker(dest, { radius: 8 }).addTo(map).bindTooltip({{ destHub.name | tojson }});
+    const destName = window.EHubI18n ? window.EHubI18n.hubName({{ destHub.id | tojson }}, {{ destHub.name | tojson }}) : {{ destHub.name | tojson }};
+    L.circleMarker(dest, { radius: 8 }).addTo(map).bindTooltip(destName);
     const route = L.polyline([start, mid, dest], { weight: 4, dashArray: "6 6" }).addTo(map);
     map.fitBounds(route.getBounds(), { padding: [24, 24] });
+    if (window.EHubMap && window.EHubMap.fetchStreetRoute) {
+      window.EHubMap.fetchStreetRoute(start, dest, "bike").then(function (coords) {
+        if (coords && coords.length >= 2) {
+          route.setLatLngs(coords);
+          map.fitBounds(route.getBounds(), { padding: [24, 24] });
+        }
+      });
+    }
     {% endif %}
     window.addEventListener("ehub:viewchange", function () { setTimeout(function () { map.invalidateSize(); }, 80); });
   }

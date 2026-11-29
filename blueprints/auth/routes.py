@@ -1,4 +1,4 @@
-"""UC17 – màn hình đăng nhập SSO giả lập (2 cổng riêng: Sinh viên /login & Vận hành /operator/login)."""
+"""UC17 – Đăng nhập SSO / Tạo tài khoản Sinh viên (@hcmut.edu.vn) & Cổng Vận hành."""
 from flask import Blueprint, redirect, render_template, request, session, url_for
 
 from services import auth_service
@@ -17,9 +17,12 @@ def _safeNextUrl(nextUrl, allowedPrefix=None):
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
-    """Cổng đăng nhập Mobile SSO dành cho Sinh viên (vẫn giữ tương thích test khi Operator POST /login)."""
+    """Cổng đăng nhập Mobile SSO dành cho Sinh viên (nhận email @hcmut.edu.vn hoặc username)."""
     error = None
+    authMode = request.args.get("mode", "login")
     if request.method == "POST":
+        if request.form.get("mode") == "register":
+            return _handleRegisterPost()
         try:
             user = auth_service.authenticate(
                 request.form.get("email", "").strip(),
@@ -33,7 +36,33 @@ def login():
             return redirect(target)
         except ServiceError as e:
             error = e          # template dựa vào error.code để hiện đúng kiểu lỗi
-    return render_template("auth/login.html", error=error)
+    return render_template("auth/login.html", error=error, authMode=authMode)
+
+
+def _handleRegisterPost():
+    error = None
+    try:
+        user = auth_service.registerStudent(
+            request.form.get("name", ""),
+            request.form.get("username", ""),
+            request.form.get("email", ""),
+            request.form.get("password", ""),
+            request.form.get("confirmPassword"),
+        )
+        session["user"] = user
+        target = _safeNextUrl(request.args.get("next"), "/student") or url_for("student.search")
+        return redirect(target)
+    except ServiceError as e:
+        error = e
+    return render_template("auth/login.html", error=error, authMode="register")
+
+
+@bp.route("/register", methods=["GET", "POST"])
+def register():
+    """Tạo tài khoản Sinh viên mới với email trường @hcmut.edu.vn."""
+    if request.method == "POST":
+        return _handleRegisterPost()
+    return render_template("auth/login.html", error=None, authMode="register")
 
 
 @bp.route("/operator/login", methods=["GET", "POST"])
