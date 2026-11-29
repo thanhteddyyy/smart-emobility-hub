@@ -115,11 +115,17 @@
         <div class="small fw-bold text-muted-2" data-i18n="{{ 'sim.maxDeficit' if isShortage else 'sim.surplusLabel' }}">
           {{ 'Mức thiếu hụt tối đa' if isShortage else 'Dư xe' }}
         </div>
-        {% if isShortage %}
-          <div class="sim-metric-value-danger">-{{ report.maxVehicleDeficit }} <span data-i18n="unit.vehiclesShort">xe</span></div>
-        {% else %}
-          <div class="fs-3 fw-bold text-success">+{{ report.maxVehicleDeficit | abs }} <span data-i18n="unit.vehiclesShort">xe</span></div>
-        {% endif %}
+      {% if isShortage %}
+          <div class="sim-metric-value-danger">
+              {{ report.maxVehicleDeficit | abs }}
+              <span data-i18n="unit.vehiclesShort">xe</span>
+          </div>
+      {% else %}
+          <div class="fs-3 fw-bold text-success">
+              +{{ report.maxVehicleDeficit | abs }}
+              <span data-i18n="unit.vehiclesShort">xe</span>
+          </div>
+      {% endif %}
       </div>
 
       <div class="sim-metric-card sim-metric-rec">
